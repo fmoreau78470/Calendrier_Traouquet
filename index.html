@@ -489,18 +489,35 @@ async function copyTableImage(){
     ctx.scale(2,2); ctx.drawImage(img,0,0);
     URL.revokeObjectURL(url);
     const png = await new Promise(r=> c.toBlob(r,'image/png'));
-    if (navigator.clipboard && window.ClipboardItem){
+    // Firefox Android accepte navigator.clipboard/ClipboardItem mais refuse
+    // d'écrire des IMAGES dans le presse-papiers (texte seulement) : la
+    // tentative échoue et provoquait un téléchargement inattendu. On saute
+    // donc directement à la feuille de partage Android dans ce cas.
+    const ffAndroid = /Android/.test(navigator.userAgent) && /Firefox|FxiOS/.test(navigator.userAgent);
+    if (!ffAndroid && navigator.clipboard && window.ClipboardItem){
       try{
         await navigator.clipboard.write([new ClipboardItem({'image/png': png})]);
         info('✅ Image copiée — colle-la dans le groupe !');
         return;
-      }catch(e){ /* secours : téléchargement */ }
+      }catch(e){ /* presse-papiers image indisponible sur ce navigateur */ }
+    }
+    // Feuille de partage native (mobile) : WhatsApp, message, e-mail…
+    const file = new File([png], 'permanences-' + weekStart.toISOString().slice(0,10) + '.png', {type:'image/png'});
+    if (navigator.canShare && navigator.canShare({files:[file]})){
+      try{
+        await navigator.share({files:[file], title:settings.shopName, text:'Permanences — ' + weekRangeText()});
+        info('✅ Image partagée !');
+        return;
+      }catch(e){
+        if (e && e.name === 'AbortError') return; // partage annulé par l'utilisateur
+        /* sinon : dernier recours ci-dessous */
+      }
     }
     const a = document.createElement('a');
     a.href = URL.createObjectURL(png);
-    a.download = 'permanences-' + weekStart.toISOString().slice(0,10) + '.png';
+    a.download = file.name;
     a.click();
-    info('⬇️ Image téléchargée (presse-papiers indisponible sur ce navigateur)');
+    info('⬇️ Image téléchargée — ce navigateur ne permet pas de copier une image. Envoie le fichier téléchargé.');
   }catch(e){
     info('❌ La copie en image a échoué : '+e.message);
   }

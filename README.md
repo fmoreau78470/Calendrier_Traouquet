@@ -12,7 +12,7 @@
 | **Code** | https://github.com/fmoreau78470/Calendrier_Traouquet |
 | **Fenêtre affichée** | mardi → lundi, par défaut **la semaine à publier** (qui commence le mardi suivant) |
 | **Tableau** | cellules colorées 🟢 Permanent.e · 🟡 Joker s'est proposé.e · 🔴 Joker recherché.e (orthographe inclusive) |
-| **Image PNG** | bouton « 🖼️ Copier le tableau en image » — prêt pour WhatsApp (netteté 2×, remplace la capture d'écran) |
+| **Image PNG** | bouton « 🖼️ Copier le tableau en image » — prêt pour WhatsApp (netteté 2×, remplace la capture d'écran) ; sur mobile, si le presse-papiers refuse les images (Firefox Android…), ouvre la **feuille de partage Android** (WhatsApp direct) puis, à défaut, télécharge le PNG |
 | **Message WhatsApp** | bouton « 📋 Copier le message » — bonjour, planning de la semaine (arrêté au dernier jour ouvert), un 🔴 par joker recherché, formule inclusive (`Un.e joker est recherché.e…`), gras WhatsApp inclus |
 | **Mise à jour des données** | automatique : Action GitHub **vendredi + samedi ~10 h 30 (Paris)** → cache ICS commité → Pages redéployé en ~1 min |
 | **Droits** | lecture seule via le lien de partage Framagenda — toi seul modifies le calendrier |
