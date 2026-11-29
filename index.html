@@ -314,9 +314,26 @@ function cancelledTxt(s){ return /^\s*$/.test(s||''); }
 function dateOnly(d){ const x=new Date(d); x.setHours(0,0,0,0); return x; }
 function ymd(d){ return d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0'); }
 
+// Préfixe de statut en tête de titre (insensible à la casse, espaces tolérés) :
+//   P - prénom  -> permanent.e (vert)      J - prénom  -> joker proposé.e (jaune)
+//   ? prénom    -> joker recherché.e (rouge)
+// Le tiret est obligatoire après P/J ; après ?, le séparateur est l'espace (tiret aussi accepté).
+function parseTitle(summ){
+  const m = /^\s*(?:(P|J)\s*-\s*|\?\s*-?\s*)(.*)$/i.exec(summ||'');
+  if (!m) return null;
+  const status = m[1] ? (m[1].toUpperCase()==='P' ? 'green' : 'yellow') : 'red';
+  return { status, name: m[2].trim() };
+}
 function statusOf(ev){
+  const p = parseTitle(ev.summ);
+  if (p && p.name) return p.status;        // le préfixe l'emporte sur la couleur
   const st = settings.colormap[ev.col] || settings.colormap['other'] || 'other';
   return st;
+}
+// Titre affiché : sans le préfixe (les titres mal formés sont écartés avant le rendu)
+function displayName(ev){
+  const p = parseTitle(ev.summ);
+  return p && p.name ? p.name : ev.summ;
 }
 
 /* ================= Rendu ================= */
@@ -331,6 +348,14 @@ function renderAll(){
 
   const evs = parseIcs(icsText);
   const weekEvs = eventsForWeek(evs, ws);
+
+  // titres mal formés (préfixe sans prénom, ex. « ? » seul) : signalés puis ignorés
+  const badTitles = new Set();
+  for (let i=weekEvs.length-1;i>=0;i--){
+    const p = parseTitle(weekEvs[i].summ);
+    if (p && !p.name){ badTitles.add(weekEvs[i].summ); weekEvs.splice(i,1); }
+  }
+
   weekEvs.sort((a,b)=> a.date- b.date || a.startT.localeCompare(b.startT));
   currentWeekEvs = weekEvs;
 
@@ -353,7 +378,7 @@ function renderAll(){
       const d = addDays(ws,i);
       const cell = weekEvs.filter(e=> sameDay(e.date,d) && e.startT===st && (e.endT||'')===en);
       if (!cell.length){ html += '<td class="st-empty">—</td>'; continue; }
-      const names = cell.map(e=> escapeHtml(e.summ)).join(', ');
+      const names = cell.map(e=> escapeHtml(displayName(e))).join(', ');
       // statut dominant (rouge prioritaire s'il y a un joker recherché non couvert)
       const sts = cell.map(statusOf);
       const cls = sts.includes('red') ? 'st-red' : sts.includes('yellow') ? 'st-yellow'
@@ -365,8 +390,11 @@ function renderAll(){
   html += '</tbody></table>';
   document.getElementById('tableWrap').innerHTML = html;
 
-  document.getElementById('srcInfo').textContent =
-    'Données : '+srcUsed+' · calendrier lecture seule (les adhérents ne peuvent rien y modifier).';
+  let srcTxt = 'Données : '+srcUsed+' · calendrier lecture seule (les adhérents ne peuvent rien y modifier).';
+  if (badTitles.size)
+    srcTxt += ' ⚠️ Titre avec préfixe mais sans prénom — évènement ignoré : « '
+            + [...badTitles].join(' », « ') + ' ».';
+  document.getElementById('srcInfo').textContent = srcTxt;
   updateMessage(weekEvs);
 }
 
@@ -405,7 +433,7 @@ function buildMessage(weekEvs){
   }
   if (!reds.length)
     return head + '\n✅ Toutes les permanences sont pourvues, merci à toutes et à tous ! 🎉🎉';
-  return head + '\nUn.e joker est recherché.e pour les créneaux suivants :\n'
+  return head + '\nUn.e joker est recherché.e pour ' + (reds.length>1 ? 'les créneaux suivants' : 'le créneau suivant') + ' :\n'
     + reds.join('\n') + '\n\n🙏 Merci d\'avance !';
 }
 
@@ -460,7 +488,7 @@ function buildSvg(weekEvs){
       const sts = cell.map(statusOf);
       const fill = PAL[sts.includes('red')?'red':sts.includes('yellow')?'yellow':sts.includes('green')?'green':'other'];
       s += `<rect x="${cx}" y="${y}" width="${DAY_W}" height="${ROW_H}" fill="${fill}" stroke="#d9dde3"/>`;
-      const names = cell.map(e=>e.summ).join(', ');
+      const names = cell.map(e=>displayName(e)).join(', ');
       wrapText(names, 17).forEach((ln,li)=>{
         s += `<text x="${cx+DAY_W/2}" y="${y+ROW_H/2 - (wrapText(names,17).length-1)*8 + 5 + li*16}" font-size="13" font-weight="500" text-anchor="middle">${escXml(ln)}</text>`;
       });

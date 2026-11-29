@@ -11,9 +11,9 @@
 | **Application en ligne** | https://fmoreau78470.github.io/Calendrier_Traouquet/ (ordi **et** mobile) |
 | **Code** | https://github.com/fmoreau78470/Calendrier_Traouquet |
 | **Fenêtre affichée** | mardi → lundi, par défaut **la semaine à publier** (qui commence le mardi suivant) |
-| **Tableau** | cellules colorées 🟢 Permanent.e · 🟡 Joker s'est proposé.e · 🔴 Joker recherché.e (orthographe inclusive) |
+| **Tableau** | cellules colorées 🟢 Permanent.e · 🟡 Joker s'est proposé.e · 🔴 Joker recherché.e (orthographe inclusive) — ou préfixe du titre (`P-`, `J-`, `?`) prioritaire sur la couleur |
 | **Image PNG** | bouton « 🖼️ Copier le tableau en image » — prêt pour WhatsApp (netteté 2×, remplace la capture d'écran) |
-| **Message WhatsApp** | bouton « 📋 Copier le message » — bonjour, planning de la semaine (arrêté au dernier jour ouvert), un 🔴 par joker recherché, formule inclusive (`Un.e joker est recherché.e…`), gras WhatsApp inclus |
+| **Message WhatsApp** | bouton « 📋 Copier le message » — bonjour, planning de la semaine (arrêté au dernier jour ouvert), un 🔴 par joker recherché, formule inclusive accordée au nombre (`Un.e joker est recherché.e pour le/les créneau/x suivant/s…`), gras WhatsApp inclus |
 | **Mise à jour des données** | automatique : Action GitHub **vendredi + samedi ~10 h 30 (Paris)** → cache ICS commité → Pages redéployé en ~1 min |
 | **Droits** | lecture seule via le lien de partage Framagenda — toi seul modifies le calendrier |
 | **Coût / serveur** | 0 €, aucun serveur dédié (Pages + Actions gratuits) |
@@ -46,6 +46,24 @@ direct. La chaîne de secours automatique (direct → proxys publics →
 **cache du dépôt**) garantit au moins une source ; depuis que le cache est
 hébergé sur github.io, il est servi avec `access-control-allow-origin: *`
 et suffit à lui seul.
+
+## Statut d'un évènement : préfixe ou couleur
+
+Le statut est déterminé par un **préfixe en tête de titre** ; sans préfixe, la
+couleur Framagenda s'applique (mapping des ⚙️ Réglages). Le préfixe l'emporte
+toujours sur la couleur — utile avec un client qui n'affiche pas les couleurs
+(Thunderbird). Le préfixe n'apparaît jamais dans le tableau, ni dans l'image :
+
+| Titre | Statut | Couleur |
+|---|---|---|
+| `P-`, `p -` + prénom | 🟢 Permanent.e | verte |
+| `J-`, `j -` + prénom | 🟡 Joker s'est proposé.e | jaune |
+| `?` + prénom | 🔴 Joker recherché.e | rouge |
+
+Espaces et casse tolérés (` P -  Marie` ≡ `p-Marie`). Le tiret est
+obligatoire après `P`/`J` ; après `?`, le séparateur est l'espace (tiret
+aussi accepté). Un préfixe sans prénom (`?` seul) est signalé sous le
+tableau et l'évènement est ignoré.
 
 ## Droits et sécurité
 
