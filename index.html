@@ -288,7 +288,7 @@ function eventsForWeek(evs, ws){
     for (const d of dates){
       // occurrence supprimée (EXDATE) -> créneau fermé exceptionnellement
       if (e.exset && e.exset.has(ymd(d)+'|'+e.startT)){
-        out.push({uid:e.uid, summ:'Fermeture exceptionnelle', col:'', closed:true,
+        out.push({uid:e.uid, summ:'Fermeture\nexceptionnelle', col:'', closed:true,
                   date:d, startT:e.startT, endT:e.endT||e.startT, allDay:false});
         continue;
       }
@@ -393,7 +393,7 @@ function renderAll(){
       const d = addDays(ws,i);
       const cell = weekEvs.filter(e=> sameDay(e.date,d) && e.startT===st && (e.endT||'')===en);
       if (!cell.length){ html += '<td class="st-empty">—</td>'; continue; }
-      const names = cell.map(e=> escapeHtml(displayName(e))).join(', ');
+      const names = cell.map(e=> escapeHtml(displayName(e)).replace(/\n/g,'<br>')).join(', ');
       // statut dominant (rouge prioritaire s'il y a un joker recherché non couvert)
       const sts = cell.map(statusOf);
       const cls = sts.includes('closed') ? 'st-closed' : sts.includes('red') ? 'st-red' : sts.includes('yellow') ? 'st-yellow'
@@ -456,12 +456,15 @@ function buildMessage(weekEvs){
 const ROW_H = 52, SLOT_W = 92, DAY_W = 122, HEAD_H = 46, TITLE_H = 34, LEG_H = 30;
 function escXml(s){ return s.replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 function wrapText(s, max){
-  const words = s.split(' '); const lines = []; let cur = '';
-  for (const w of words){
-    if ((cur+' '+w).trim().length <= max) cur = (cur+' '+w).trim();
-    else { if (cur) lines.push(cur); cur = w; }
+  const lines = [];
+  for (const seg of String(s).split('\n')){       // sauts de ligne explicites respectés
+    const words = seg.split(' '); let cur = '';
+    for (const w of words){
+      if ((cur+' '+w).trim().length <= max) cur = (cur+' '+w).trim();
+      else { if (cur) lines.push(cur); cur = w; }
+    }
+    if (cur) lines.push(cur);
   }
-  if (cur) lines.push(cur);
   return lines.slice(0,3);
 }
 function buildSvg(weekEvs){
