@@ -11,7 +11,7 @@
 | **Application en ligne** | https://fmoreau78470.github.io/Calendrier_Traouquet/ (ordi **et** mobile) |
 | **Code** | https://github.com/fmoreau78470/Calendrier_Traouquet |
 | **Fenêtre affichée** | mardi → lundi, par défaut **la semaine à publier** (qui commence le mardi suivant) |
-| **Tableau** | cellules colorées 🟢 Permanent.e · 🟡 Joker s'est proposé.e · 🔴 Joker recherché.e (orthographe inclusive) — ou préfixe du titre (`P-`, `J-`, `?`) prioritaire sur la couleur |
+| **Tableau** | cellules colorées 🟢 Permanent.e · 🟡 Joker s'est proposé.e · 🔴 Joker recherché.e · 🟠 Fermeture exceptionnelle (orthographe inclusive) — ou préfixe du titre (`P-`, `J-`, `?`) prioritaire sur la couleur |
 | **Image PNG** | bouton « 🖼️ Copier le tableau en image » — prêt pour WhatsApp (netteté 2×, remplace la capture d'écran) |
 | **Message WhatsApp** | bouton « 📋 Copier le message » — bonjour, planning de la semaine (arrêté au dernier jour ouvert), un 🔴 par joker recherché, formule inclusive accordée au nombre (`Un.e joker est recherché.e pour le/les créneau/x suivant/s…`), gras WhatsApp inclus |
 | **Mise à jour des données** | automatique : Action GitHub **vendredi + samedi ~10 h 30 (Paris)** → cache ICS commité → Pages redéployé en ~1 min |
@@ -64,6 +64,12 @@ Espaces et casse tolérés (` P -  Marie` ≡ `p-Marie`). Le tiret est
 obligatoire après `P`/`J` ; après `?`, le séparateur est l'espace (tiret
 aussi accepté). Un préfixe sans prénom (`?` seul) est signalé sous le
 tableau et l'évènement est ignoré.
+
+**Fermeture exceptionnelle** : supprimer une occurrence dans l'agenda
+(24/12, 31/12, jours fériés…) se traduit par un `EXDATE` dans l'ICS ;
+le tableau affiche alors le créneau en 🟠 orange avec la mention
+« Fermeture exceptionnelle » (au lieu du prénom), et ces créneaux ne
+comptent pas comme jokers recherchés dans le message WhatsApp.
 
 ## Droits et sécurité
 

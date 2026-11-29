@@ -11,7 +11,7 @@
   :root{
     --font: 'Nunito', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
     --st-green:#b8e0a4; --st-yellow:#ffef99; --st-red:#f5a9a9;
-    --st-other:#cfd8e8; --bg:#f6f7f9; --card:#fff; --ink:#222;
+    --st-other:#cfd8e8; --st-closed:#ff9d00; --bg:#f6f7f9; --card:#fff; --ink:#222;
     --line:#d9dde3; --accent:#4a6da7;
   }
   *{box-sizing:border-box}
@@ -34,6 +34,7 @@
   td.st-yellow{background:var(--st-yellow)}
   td.st-red{background:var(--st-red)}
   td.st-other{background:var(--st-other)}
+  td.st-closed{background:var(--st-closed)}
   td.st-empty{color:#99a}
   .names{display:block;font-weight:500}
   #message{width:100%;min-height:11em;font:15px/1.55 var(--font);white-space:pre-wrap;border:1px solid var(--line);border-radius:8px;padding:.8rem 1rem}
@@ -68,6 +69,7 @@
       <span><span class="dot" style="background:var(--st-green)"></span>Permanent.e</span>
       <span><span class="dot" style="background:var(--st-yellow)"></span>Joker s'est proposé.e</span>
       <span><span class="dot" style="background:var(--st-red)"></span>Joker recherché.e</span>
+      <span><span class="dot" style="background:var(--st-closed)"></span>Fermeture exceptionnelle</span>
       <span><span class="dot" style="background:var(--st-other)"></span>Autre / infos</span>
     </div>
     <div id="tableWrap"></div>
@@ -220,6 +222,12 @@ function parseIcs(text){
     const summ  = (prop('SUMMARY')||'').replace(/\\,/g,',').replace(/\\;/g,';').replace(/\\\\/g,'\\');
     const col   = (prop('COLOR')||'').toLowerCase();
     const rrule = prop('RRULE');
+    // occurrences supprimées (EXDATE, éventuellement multiples ou groupées par virgules)
+    const exdates = [];
+    const reEx = /^EXDATE[^:\n]*:([^\n]*)/gim; let exm;
+    while ((exm = reEx.exec(b)))
+      for (const p of exm[1].split(',')) { const v = p.trim(); if (v) exdates.push(v); }
+    const exset = new Set(exdates.map(v => v.slice(0,8) + '|' + (v.length>8 ? hm(iDate(v)) : '')));
     const stat  = prop('STATUS');
     const ridRaw= (prop('RECURRENCE-ID')||'').slice(0,8);
     const isDate= /VALUE=DATE/.test(params('DTSTART'));
@@ -228,7 +236,7 @@ function parseIcs(text){
     if (!d) continue;
     const deRaw = prop('DTEND') || '';
     const dEnd  = deRaw ? iDate(deRaw) : null;
-    evs.push({uid, summ, col, rrule, stat, rid: ridRaw,
+    evs.push({uid, summ, col, rrule, stat, rid: ridRaw, exset,
       date: d,           // Date locale (heure affichée = heure écrite)
       endT: dEnd ? hm(dEnd) : (d ? hm(d) : ''),
       startT: d ? hm(d) : '',
@@ -278,6 +286,12 @@ function eventsForWeek(evs, ws){
       if (e.date >= dateOnly(ws) && e.date <= dateOnly(weDrug)) dates.push(e.date);
     }
     for (const d of dates){
+      // occurrence supprimée (EXDATE) -> créneau fermé exceptionnellement
+      if (e.exset && e.exset.has(ymd(d)+'|'+e.startT)){
+        out.push({uid:e.uid, summ:'Fermeture exceptionnelle', col:'', closed:true,
+                  date:d, startT:e.startT, endT:e.endT||e.startT, allDay:false});
+        continue;
+      }
       const exc = exceptions.get(e.uid+'|'+ymd(d));
       const kept = exc && exc.stat!=='CANCELLED' && !cancelledTxt(exc.summ) ? exc : null;
       if (exc && !kept) continue;              // occurrence annulée
@@ -325,6 +339,7 @@ function parseTitle(summ){
   return { status, name: m[2].trim() };
 }
 function statusOf(ev){
+  if (ev.closed) return 'closed';          // occurrence supprimée (EXDATE)
   const p = parseTitle(ev.summ);
   if (p && p.name) return p.status;        // le préfixe l'emporte sur la couleur
   const st = settings.colormap[ev.col] || settings.colormap['other'] || 'other';
@@ -381,7 +396,7 @@ function renderAll(){
       const names = cell.map(e=> escapeHtml(displayName(e))).join(', ');
       // statut dominant (rouge prioritaire s'il y a un joker recherché non couvert)
       const sts = cell.map(statusOf);
-      const cls = sts.includes('red') ? 'st-red' : sts.includes('yellow') ? 'st-yellow'
+      const cls = sts.includes('closed') ? 'st-closed' : sts.includes('red') ? 'st-red' : sts.includes('yellow') ? 'st-yellow'
                 : sts.includes('green') ? 'st-green' : 'st-other';
       html += '<td class="'+cls+'"><span class="names">'+names+'</span></td>';
     }
@@ -455,7 +470,7 @@ function buildSvg(weekEvs){
     .sort((a,b)=> a.slice(0,5).localeCompare(b.slice(0,5)));
   const vis = visibleDays();
   const W = SLOT_W + vis.length*DAY_W, H = TITLE_H + HEAD_H + rows.length*ROW_H + LEG_H;
-  const PAL = {green:'#b8e0a4', yellow:'#ffef99', red:'#f5a9a9', other:'#cfd8e8', empty:'#f6f7f9'};
+  const PAL = {green:'#b8e0a4', yellow:'#ffef99', red:'#f5a9a9', other:'#cfd8e8', closed:'#ff9d00', empty:'#f6f7f9'};
   const yrDF = new Intl.DateTimeFormat('fr-FR',{year:'numeric'});
   let s = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="Segoe UI,Helvetica,Arial,sans-serif">`;
   s += `<rect width="${W}" height="${H}" fill="#ffffff"/>`;
@@ -486,7 +501,7 @@ function buildSvg(weekEvs){
         continue;
       }
       const sts = cell.map(statusOf);
-      const fill = PAL[sts.includes('red')?'red':sts.includes('yellow')?'yellow':sts.includes('green')?'green':'other'];
+      const fill = PAL[sts.includes('closed')?'closed':sts.includes('red')?'red':sts.includes('yellow')?'yellow':sts.includes('green')?'green':'other'];
       s += `<rect x="${cx}" y="${y}" width="${DAY_W}" height="${ROW_H}" fill="${fill}" stroke="#d9dde3"/>`;
       const names = cell.map(e=>displayName(e)).join(', ');
       wrapText(names, 17).forEach((ln,li)=>{
@@ -499,6 +514,7 @@ function buildSvg(weekEvs){
     + `<rect x="10" y="${ly-11}" width="13" height="13" rx="3" fill="${PAL.green}"/><text x="28" y="${ly}">Permanent.e</text>`
     + `<rect x="120" y="${ly-11}" width="13" height="13" rx="3" fill="${PAL.yellow}"/><text x="138" y="${ly}">Joker s'est proposé.e</text>`
     + `<rect x="300" y="${ly-11}" width="13" height="13" rx="3" fill="${PAL.red}"/><text x="318" y="${ly}">Joker recherché.e</text>`
+    + `<rect x="470" y="${ly-11}" width="13" height="13" rx="3" fill="${PAL.closed}"/><text x="488" y="${ly}">Fermeture exceptionnelle</text>`
     + `</g>`;
   return s + '</svg>';
 }
