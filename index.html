@@ -446,8 +446,19 @@ function buildMessage(weekEvs){
       reds.push('🔴 *'+DAY_NAMES[di]+' '+pad2(d.getDate())+'* · '+slot);
     }
   }
-  if (!reds.length)
-    return head + '\n✅ Toutes les permanences sont pourvues, merci à toutes et à tous ! 🎉🎉';
+  if (!reds.length){
+    // jokers proposé.e.s de la semaine (prénoms dédoublonnés, ordre du planning)
+    const jokers = [];
+    for (const e of weekEvs){
+      if (statusOf(e) !== 'yellow') continue;
+      const n = displayName(e);
+      if (n && !jokers.includes(n)) jokers.push(n);
+    }
+    const merci = jokers.length
+      ? 'Merci ' + jokers.slice(0, -1).join(', ') + (jokers.length > 1 ? ' et ' : '') + jokers[jokers.length - 1] + '. 🎉🎉'
+      : 'Merci à toutes et à tous ! 🎉🎉';
+    return head + '\n✅ Toutes les permanences sont pourvues,\n' + merci;
+  }
   return head + '\nUn.e joker est recherché.e pour ' + (reds.length>1 ? 'les créneaux suivants' : 'le créneau suivant') + ' :\n'
     + reds.join('\n') + '\n\n🙏 Merci d\'avance !';
 }
