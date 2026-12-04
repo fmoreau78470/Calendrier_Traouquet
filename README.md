@@ -14,7 +14,7 @@
 | **Tableau** | cellules colorées 🟢 Permanent.e · 🟡 Joker s'est proposé.e · 🔴 Joker recherché.e · 🟠 Fermeture exceptionnelle (orthographe inclusive) — ou préfixe du titre (`P-`, `J-`, `?`) prioritaire sur la couleur |
 | **Image PNG** | bouton « 🖼️ Copier le tableau en image » — prêt pour WhatsApp (netteté 2×, remplace la capture d'écran) |
 | **Message WhatsApp** | bouton « 📋 Copier le message » — bonjour, planning de la semaine (arrêté au dernier jour ouvert), un 🔴 par joker recherché, formule inclusive accordée au nombre (`Un.e joker est recherché.e pour le/les créneau/x suivant/s…`), gras WhatsApp inclus ; semaine entièrement pourvue → « ✅ Toutes les permanences sont pourvues » + merci nominatif aux jokers (🎉) |
-| **Mise à jour des données** | automatique : Action GitHub **vendredi + samedi ~10 h 30 (Paris)** → cache ICS commité → Pages redéployé en ~1 min |
+| **Mise à jour des données** | bouton **🔄 Récupérer l'ICS** : Framagenda via proxys publics interrogés en parallèle (la première réponse valide gagne — données fraîches immédiates) |
 | **Droits** | lecture seule via le lien de partage Framagenda — toi seul modifies le calendrier |
 | **Coût / serveur** | 0 €, aucun serveur dédié (Pages + Actions gratuits) |
 
@@ -31,10 +31,11 @@
 
 ```
 Framagenda (lecture seule)
-   │  export ICS anonyme :
+   │  export ICS anonyme (CORS bloqué) :
    │  /remote.php/dav/public-calendars/<token>/?export
    ▼
-GitHub Action (ven + sam 09:30 UTC) → met à jour le cache ics/perma.ics
+Sources distantes en parallèle (direct + proxys publics),
+la première réponse valide gagne
    ▼
 Page GitHub Pages (index.html) : parse, tableau coloré + message
    ▼
@@ -42,10 +43,11 @@ Page GitHub Pages (index.html) : parse, tableau coloré + message
 ```
 
 Framagenda n'envoie pas d'en-tête CORS : la page ne peut pas lire l'ICS en
-direct. La chaîne de secours automatique (direct → proxys publics →
-**cache du dépôt**) garantit au moins une source ; depuis que le cache est
-hébergé sur github.io, il est servi avec `access-control-allow-origin: *`
-et suffit à lui seul.
+direct. Les sources distantes sont interrogées **en parallèle** (direct,
+puis proxys publics) et la première réponse ICS valide gagne ; en cas
+d'échec, les données déjà affichées sont conservées et l'échec est
+signalé. Le cache `ics/perma.ics` du dépôt est volontairement **écarté**
+par la page : jamais garanti à jour au moment du clic.
 
 ## Statut d'un évènement : préfixe ou couleur
 
@@ -83,7 +85,7 @@ comptent pas comme jokers recherchés dans le message WhatsApp.
 ## Contenu
 
 - `index.html` — l'application (1 fichier, zéro dépendance, zéro build)
-- `ics/perma.ics` — cache de l'ICS (à jour par l'Action)
+- `ics/perma.ics` — ancien cache de l'ICS (plus lu par la page)
 - `.github/workflows/update-ics.yml` — mise à jour ven/sam + déclenchement manuel
 
 ## Publier une modification

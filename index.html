@@ -172,16 +172,15 @@ let icsText = localStorage.getItem('perma.ics') || null;
 let srcUsed = 'cache local';
 
 function proxied(url){
-  // paramètre anti-cache : Firefox garde en cache HTTP (max-age=600 côté Pages,
-  // proxies côté serveur) — sans lui, « Récupérer l'ICS » relit l'ancienne copie
+  // paramètre anti-cache : les proxys publics gardent une copie côté serveur —
+  // sans lui, « Récupérer l'ICS » relirait l'ancienne copie
   const bust = '_=' + Date.now();
   const target = url + (url.includes('?') ? '&' : '?') + bust;
   const enc = encodeURIComponent(target);
   return [
     {u: target, src: 'Framagenda (direct)'},                  // si un jour CORS ok
     {u: 'https://api.cors.lol/?url=' + enc, src: 'api.cors.lol'},
-    {u: 'https://api.allorigins.win/raw?url=' + enc, src: 'api.allorigins.win'},
-    {u: 'ics/perma.ics?' + bust, src: 'cache du dépôt'}       // same-origin (GitHub Pages)
+    {u: 'https://api.allorigins.win/raw?url=' + enc, src: 'api.allorigins.win'}
   ];
 }
 async function tryOne(u, src){
@@ -196,12 +195,11 @@ async function tryOne(u, src){
   } finally { clearTimeout(timer); }
 }
 async function fetchIcs(){
-  const cands = proxied(settings.icsUrl);
-  const remotes = cands.slice(0, 3), cache = cands[3];
   const errs = [];
   // sources distantes en parallèle : la première qui répond gagne
+  // (le cache du dépôt est volontairement écarté : jamais assez à jour)
   try{
-    const {t, src} = await Promise.any(remotes.map(c => tryOne(c.u, c.src)));
+    const {t, src} = await Promise.any(proxied(settings.icsUrl).map(c => tryOne(c.u, c.src)));
     icsText = t; srcUsed = src;
     localStorage.setItem('perma.ics', t);
     renderAll();
@@ -210,18 +208,11 @@ async function fetchIcs(){
     if (e instanceof AggregateError) e.errors.forEach(x=>errs.push(x.message));
     else errs.push(e.message);
   }
-  // toutes les sources distantes ont échoué -> cache du dépôt (recours final)
-  try{
-    const {t} = await tryOne(cache.u, cache.src);
-    icsText = t; srcUsed = cache.src;
-    localStorage.setItem('perma.ics', t);
-    renderAll();
-    return;
-  }catch(e){ errs.push(e.message); }
+  // aucune source distante : on conserve les données déjà affichées
   if (!icsText) alert('Impossible de récupérer l\'ICS.\n' + errs.join('\n'));
   else document.getElementById('srcInfo').innerHTML =
     (srcBaseTxt || 'Données : cache local.') +
-    ' <span class="err">(rafraîchissement impossible : '+errs.join(', ')+' — cache utilisé)</span>';
+    ' <span class="err">(rafraîchissement impossible : '+errs.join(', ')+' — données précédentes conservées)</span>';
 }
 
 /* ================= Parseur ICS ================= */
