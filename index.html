@@ -178,28 +178,46 @@ function proxied(url){
   const target = url + (url.includes('?') ? '&' : '?') + bust;
   const enc = encodeURIComponent(target);
   return [
-    target,                                       // direct (si un jour CORS ok)
-    'https://api.cors.lol/?url=' + enc,           // 1er proxy public
-    'https://api.allorigins.win/raw?url=' + enc,  // 2e proxy public
-    'ics/perma.ics?' + bust                       // cache same-origin (GitHub Pages)
+    {u: target, src: 'Framagenda (direct)'},                  // si un jour CORS ok
+    {u: 'https://api.cors.lol/?url=' + enc, src: 'api.cors.lol'},
+    {u: 'https://api.allorigins.win/raw?url=' + enc, src: 'api.allorigins.win'},
+    {u: 'ics/perma.ics?' + bust, src: 'cache du dépôt'}       // same-origin (GitHub Pages)
   ];
 }
+async function tryOne(u, src){
+  const ac = new AbortController();
+  const timer = setTimeout(()=>ac.abort(), 12000);            // borne chaque tentative
+  try{
+    const r = await fetch(u, {redirect:'follow', cache:'no-store', signal:ac.signal});
+    if (!r.ok) throw new Error('HTTP '+r.status);
+    const t = await r.text();
+    if (!/BEGIN:VCALENDAR/i.test(t)) throw new Error('contenu non ICS');
+    return {t, src};
+  } finally { clearTimeout(timer); }
+}
 async function fetchIcs(){
+  const cands = proxied(settings.icsUrl);
+  const remotes = cands.slice(0, 3), cache = cands[3];
   const errs = [];
-  for (const u of proxied(settings.icsUrl)){
-    try{
-      const r = await fetch(u, {redirect:'follow', cache:'no-store'});
-      if (!r.ok) throw new Error('HTTP '+r.status);
-      let t = await r.text();
-      if (!/BEGIN:VCALENDAR/i.test(t)) throw new Error('contenu non ICS');
-      icsText = t; srcUsed = u===settings.icsUrl ? 'Framagenda (direct)'
-              : u.startsWith('ics/') ? 'cache du dépôt'
-              : new URL(u).host;
-      localStorage.setItem('perma.ics', t);
-      renderAll();
-      return;
-    }catch(e){ errs.push(e.message); }
+  // sources distantes en parallèle : la première qui répond gagne
+  try{
+    const {t, src} = await Promise.any(remotes.map(c => tryOne(c.u, c.src)));
+    icsText = t; srcUsed = src;
+    localStorage.setItem('perma.ics', t);
+    renderAll();
+    return;
+  }catch(e){
+    if (e instanceof AggregateError) e.errors.forEach(x=>errs.push(x.message));
+    else errs.push(e.message);
   }
+  // toutes les sources distantes ont échoué -> cache du dépôt (recours final)
+  try{
+    const {t} = await tryOne(cache.u, cache.src);
+    icsText = t; srcUsed = cache.src;
+    localStorage.setItem('perma.ics', t);
+    renderAll();
+    return;
+  }catch(e){ errs.push(e.message); }
   if (!icsText) alert('Impossible de récupérer l\'ICS.\n' + errs.join('\n'));
   else document.getElementById('srcInfo').innerHTML =
     (srcBaseTxt || 'Données : cache local.') +
