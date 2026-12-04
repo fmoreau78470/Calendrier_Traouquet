@@ -1,0 +1,25 @@
+name: Déploiement du proxy Cloudflare
+# Déploie worker/ sur Cloudflare Workers à chaque modification.
+# Configuration unique (voir README, section « Proxy Cloudflare ») :
+#   1. créer un compte Cloudflare gratuit
+#   2. créer un jeton API (Autorisation : Workers Scripts:Éditer)
+#   3. l'ajouter aux secrets du dépôt sous le nom CLOUDFLARE_API_TOKEN
+#   4. relancer ce workflow (Actions → Déploiement du proxy Cloudflare → Run)
+# L'URL du worker (https://perma-ics-proxy.<sous-domaine>.workers.dev) est
+# alors affichée dans le log du déploiement.
+
+on:
+  push:
+    branches: [main]
+    paths: ['worker/**']
+  workflow_dispatch: {}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          workingDirectory: worker
