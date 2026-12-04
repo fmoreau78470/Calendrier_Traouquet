@@ -180,12 +180,13 @@ function proxied(url){
   return [
     {u: target, src: 'Framagenda (direct)'},                  // si un jour CORS ok
     {u: 'https://api.cors.lol/?url=' + enc, src: 'api.cors.lol'},
-    {u: 'https://api.allorigins.win/raw?url=' + enc, src: 'api.allorigins.win'}
+    {u: 'https://api.allorigins.win/raw?url=' + enc, src: 'api.allorigins.win'},
+    {u: 'https://api.codetabs.com/v1/proxy?quest=' + enc, src: 'api.codetabs.com'}
   ];
 }
 async function tryOne(u, src){
   const ac = new AbortController();
-  const timer = setTimeout(()=>ac.abort(), 12000);            // borne chaque tentative
+  const timer = setTimeout(()=>ac.abort(), 45000);            // borne chaque tentative (45 s : les proxys lents ont le temps de répondre)
   try{
     const r = await fetch(u, {redirect:'follow', cache:'no-store', signal:ac.signal});
     if (!r.ok) throw new Error('HTTP '+r.status);
