@@ -193,7 +193,7 @@ async function fetchIcs(){
       let t = await r.text();
       if (!/BEGIN:VCALENDAR/i.test(t)) throw new Error('contenu non ICS');
       icsText = t; srcUsed = u===settings.icsUrl ? 'Framagenda (direct)'
-              : u.endsWith('perma.ics') ? 'cache du dépôt'
+              : u.startsWith('ics/') ? 'cache du dépôt'
               : new URL(u).host;
       localStorage.setItem('perma.ics', t);
       renderAll();
