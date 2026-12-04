@@ -94,7 +94,7 @@
         <input type="text" id="icsUrl">
       </div>
       <div class="field">
-        <label for="proxyUrl">Proxy Cloudflare (lecture directe Framagenda, ex. https://perma-ics-proxy.<sous-domaine>.workers.dev) — laisser vide si non déployé</label>
+        <label for="proxyUrl">Proxy Cloudflare (lecture directe Framagenda) — vide = proxy par défaut</label>
         <input type="text" id="proxyUrl">
       </div>
       <p class="muted">Jours de fermeture (colonnes masquées) :</p>
@@ -118,7 +118,7 @@
 /* ================= Réglages ================= */
 const DEFAULTS = {
   icsUrl: 'https://framagenda.org/remote.php/dav/public-calendars/5m33p3SsirPzZPq2/?export',
-  proxyUrl: '',       // proxy Cloudflare CORS (workers.dev) — lecture directe Framagenda
+  proxyUrl: 'https://perma-ics-proxy.fmoreau78470.workers.dev',  // proxy Cloudflare CORS (workers.dev) — lecture directe Framagenda
   shopName: 'Permanences Traouquet',
   closedDays: ['MO'],   // jour(s) de fermeture : colonne masquée dans le tableau
   colormap: {
@@ -133,6 +133,7 @@ let settings = loadSettings();
 function loadSettings(){
   try { const s = JSON.parse(localStorage.getItem('perma.settings'));
         if (s) return Object.assign({}, DEFAULTS, s, {
+          proxyUrl: (s.proxyUrl || '').trim() || DEFAULTS.proxyUrl,
           colormap: Object.assign({}, DEFAULTS.colormap, s.colormap||{}),
           closedDays: Array.isArray(s.closedDays) ? s.closedDays : DEFAULTS.closedDays.slice()
         }); }
