@@ -172,19 +172,23 @@ let icsText = localStorage.getItem('perma.ics') || null;
 let srcUsed = 'cache local';
 
 function proxied(url){
-  const enc = encodeURIComponent(url);
+  // paramètre anti-cache : Firefox garde en cache HTTP (max-age=600 côté Pages,
+  // proxies côté serveur) — sans lui, « Récupérer l'ICS » relit l'ancienne copie
+  const bust = '_=' + Date.now();
+  const target = url + (url.includes('?') ? '&' : '?') + bust;
+  const enc = encodeURIComponent(target);
   return [
-    url,                                          // direct (si un jour CORS ok)
+    target,                                       // direct (si un jour CORS ok)
     'https://api.cors.lol/?url=' + enc,           // 1er proxy public
     'https://api.allorigins.win/raw?url=' + enc,  // 2e proxy public
-    'ics/perma.ics'                               // cache same-origin (GitHub Pages)
+    'ics/perma.ics?' + bust                       // cache same-origin (GitHub Pages)
   ];
 }
 async function fetchIcs(){
   const errs = [];
   for (const u of proxied(settings.icsUrl)){
     try{
-      const r = await fetch(u, {redirect:'follow'});
+      const r = await fetch(u, {redirect:'follow', cache:'no-store'});
       if (!r.ok) throw new Error('HTTP '+r.status);
       let t = await r.text();
       if (!/BEGIN:VCALENDAR/i.test(t)) throw new Error('contenu non ICS');
@@ -197,7 +201,8 @@ async function fetchIcs(){
     }catch(e){ errs.push(e.message); }
   }
   if (!icsText) alert('Impossible de récupérer l\'ICS.\n' + errs.join('\n'));
-  else document.getElementById('srcInfo').innerHTML +=
+  else document.getElementById('srcInfo').innerHTML =
+    (srcBaseTxt || 'Données : cache local.') +
     ' <span class="err">(rafraîchissement impossible : '+errs.join(', ')+' — cache utilisé)</span>';
 }
 
@@ -410,8 +415,10 @@ function renderAll(){
     srcTxt += ' ⚠️ Titre avec préfixe mais sans prénom — évènement ignoré : « '
             + [...badTitles].join(' », « ') + ' ».';
   document.getElementById('srcInfo').textContent = srcTxt;
+  srcBaseTxt = srcTxt;
   updateMessage(weekEvs);
 }
+let srcBaseTxt = '';
 
 // libellé de la période : du premier au dernier jour OUVERT de la fenêtre (mardi→lundi)
 function weekEnd(){ // dernier jour de fermeture exclu
