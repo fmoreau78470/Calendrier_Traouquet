@@ -185,7 +185,7 @@ function proxied(url){
   const enc = encodeURIComponent(target);
   const list = [];
   const proxy = (settings.proxyUrl || '').trim();
-  if (proxy) list.push({u: proxy + (proxy.includes('?') ? '&' : '?') + bust, src: 'proxy Cloudflare'});
+  if (proxy) list.push({u: proxy + (proxy.includes('?') ? '&' : '?') + 'url=' + enc + '&' + bust, src: 'proxy Cloudflare'});
   list.push(
     {u: target, src: 'Framagenda (direct)'},                  // si un jour CORS ok
     {u: 'https://api.cors.lol/?url=' + enc, src: 'api.cors.lol'},
