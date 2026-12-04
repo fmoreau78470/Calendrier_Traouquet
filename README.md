@@ -43,11 +43,34 @@ Page GitHub Pages (index.html) : parse, tableau coloré + message
 ```
 
 Framagenda n'envoie pas d'en-tête CORS : la page ne peut pas lire l'ICS en
-direct. Les sources distantes sont interrogées **en parallèle** (direct,
-puis proxys publics) et la première réponse ICS valide gagne ; en cas
-d'échec, les données déjà affichées sont conservées et l'échec est
-signalé. Le cache `ics/perma.ics` du dépôt est volontairement **écarté**
-par la page : jamais garanti à jour au moment du clic.
+direct. Les sources distantes sont interrogées **en parallèle** et la
+première réponse ICS valide gagne ; en cas d'échec, les données déjà
+affichées sont conservées et l'échec est signalé. Le cache `ics/perma.ics`
+du dépôt est volontairement **écarté** par la page : jamais garanti à jour
+au moment du clic.
+
+### Proxy Cloudflare (lecture directe, recommandé)
+
+`worker/` contient un mini-proxy CORS déployé sur Cloudflare Workers
+(gratuit jusqu'à 100 000 requêtes/jour) : il relaye Framagenda en ajoutant
+l'en-tête CORS manquant, ce qui donne au navigateur la même lecture directe
+et instantanée qu'en local. Configuration **unique** :
+
+1. Créer un compte Cloudflare gratuit (workers.dev).
+2. Créer un jeton API (Mes profils → Jetons API → *Modifier les scripts
+   Worker*, autorisation `Workers Scripts: Edit`).
+3. GitHub → dépôt → Settings → Secrets and variables → Actions → nouveau
+   secret `CLOUDFLARE_API_TOKEN` avec ce jeton.
+4. Relancer le workflow **« Déploiement du proxy Cloudflare »**
+   (Actions → Run workflow). À chaque `git push` touchant `worker/`, il se
+   redéploie tout seul.
+5. Copier l'URL affichée (`https://perma-ics-proxy.<sous-domaine>.workers.dev`)
+   dans ⚙️ Réglages → « Proxy Cloudflare » de la page — ou la renseigner en
+   dur dans `DEFAULTS.proxyUrl` de `index.html` pour éviter la saisie sur
+   chaque appareil.
+
+Tant que le proxy n'est pas déployé, la page fonctionne sans lui (proxys
+publics en parallèle).
 
 ## Statut d'un évènement : préfixe ou couleur
 
