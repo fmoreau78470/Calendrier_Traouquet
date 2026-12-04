@@ -93,10 +93,6 @@
         <label for="icsUrl">URL d'export ICS du calendrier (lien de partage Framagenda, lecture seule)</label>
         <input type="text" id="icsUrl">
       </div>
-      <div class="field">
-        <label for="proxyUrl">Proxy Cloudflare (lecture directe Framagenda, ex. https://perma-ics-proxy.<sous-domaine>.workers.dev) — laisser vide si non déployé</label>
-        <input type="text" id="proxyUrl">
-      </div>
       <p class="muted">Jours de fermeture (colonnes masquées) :</p>
       <div id="closedDays" style="display:flex;gap:.6rem;flex-wrap:wrap;margin:.3rem 0 .8rem"></div>
       <p class="muted">Correspondance couleur Framagenda → signification&nbsp;:</p>
@@ -118,7 +114,6 @@
 /* ================= Réglages ================= */
 const DEFAULTS = {
   icsUrl: 'https://framagenda.org/remote.php/dav/public-calendars/5m33p3SsirPzZPq2/?export',
-  proxyUrl: '',       // proxy Cloudflare CORS (workers.dev) — lecture directe Framagenda
   shopName: 'Permanences Traouquet',
   closedDays: ['MO'],   // jour(s) de fermeture : colonne masquée dans le tableau
   colormap: {
@@ -182,15 +177,11 @@ function proxied(url){
   const bust = '_=' + Date.now();
   const target = url + (url.includes('?') ? '&' : '?') + bust;
   const enc = encodeURIComponent(target);
-  const list = [];
-  const proxy = (settings.proxyUrl || '').trim();
-  if (proxy) list.push({u: proxy + (proxy.includes('?') ? '&' : '?') + bust, src: 'proxy Cloudflare'});
-  list.push(
+  return [
     {u: target, src: 'Framagenda (direct)'},                  // si un jour CORS ok
     {u: 'https://api.cors.lol/?url=' + enc, src: 'api.cors.lol'},
     {u: 'https://api.allorigins.win/raw?url=' + enc, src: 'api.allorigins.win'}
-  );
-  return list;
+  ];
 }
 async function tryOne(u, src){
   const ac = new AbortController();
@@ -618,7 +609,6 @@ document.getElementById('copyImg').onclick = copyTableImage;
 // réglages
 function buildSettingsUI(){
   document.getElementById('icsUrl').value = settings.icsUrl;
-  document.getElementById('proxyUrl').value = settings.proxyUrl || '';
   document.getElementById('shopName').value = settings.shopName;
   const cd = document.getElementById('closedDays');
   cd.innerHTML = DAY_SHORT.map((lbl,i)=>{
@@ -652,7 +642,6 @@ document.getElementById('saveSettings').onclick = ()=>{
   document.querySelectorAll('#closedDays input[data-day]').forEach(cb=>{ if (cb.checked) closed.push(cb.dataset.day); });
   settings = Object.assign({}, settings, {
     icsUrl: document.getElementById('icsUrl').value.trim() || DEFAULTS.icsUrl,
-    proxyUrl: document.getElementById('proxyUrl').value.trim(),
     shopName: document.getElementById('shopName').value.trim() || 'Permanences',
     closedDays: closed,
     colormap: cm
