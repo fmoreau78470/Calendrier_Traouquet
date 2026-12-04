@@ -14,7 +14,7 @@
 | **Tableau** | cellules colorées 🟢 Permanent.e · 🟡 Joker s'est proposé.e · 🔴 Joker recherché.e · 🟠 Fermeture exceptionnelle (orthographe inclusive) — ou préfixe du titre (`P-`, `J-`, `?`) prioritaire sur la couleur |
 | **Image PNG** | bouton « 🖼️ Copier le tableau en image » — prêt pour WhatsApp (netteté 2×, remplace la capture d'écran) |
 | **Message WhatsApp** | bouton « 📋 Copier le message » — bonjour, planning de la semaine (arrêté au dernier jour ouvert), un 🔴 par joker recherché, formule inclusive accordée au nombre (`Un.e joker est recherché.e pour le/les créneau/x suivant/s…`), gras WhatsApp inclus ; semaine entièrement pourvue → « ✅ Toutes les permanences sont pourvues » + merci nominatif aux jokers (🎉) |
-| **Mise à jour des données** | bouton **🔄 Récupérer l'ICS** : Framagenda via proxys publics interrogés en parallèle (la première réponse valide gagne — données fraîches immédiates) |
+| **Mise à jour des données** | bouton **🔄 Récupérer l'ICS** : proxy Cloudflare interrogé **en premier** (lecture directe Framagenda), proxys publics en secours en parallèle — la première réponse valide gagne |
 | **Droits** | lecture seule via le lien de partage Framagenda — toi seul modifies le calendrier |
 | **Coût / serveur** | 0 €, aucun serveur dédié (Pages + Actions gratuits) |
 
@@ -34,8 +34,10 @@ Framagenda (lecture seule)
    │  export ICS anonyme (CORS bloqué) :
    │  /remote.php/dav/public-calendars/<token>/?export
    ▼
-Sources distantes en parallèle (direct + proxys publics),
-la première réponse valide gagne
+Proxy Cloudflare (perma-ics-proxy.fmoreau78470.workers.dev)
+   │  ajoute l'en-tête CORS manquant — source principale
+   └ en parallèle (secours) : Framagenda direct + proxys publics,
+     la première réponse valide gagne
    ▼
 Page GitHub Pages (index.html) : parse, tableau coloré + message
    ▼
@@ -49,28 +51,35 @@ affichées sont conservées et l'échec est signalé. Le cache `ics/perma.ics`
 du dépôt est volontairement **écarté** par la page : jamais garanti à jour
 au moment du clic.
 
-### Proxy Cloudflare (lecture directe, recommandé)
+### Proxy Cloudflare (en place, source principale)
 
-`worker/` contient un mini-proxy CORS déployé sur Cloudflare Workers
+`worker/worker.js` est un mini-proxy CORS déployé sur Cloudflare Workers
 (gratuit jusqu'à 100 000 requêtes/jour) : il relaye Framagenda en ajoutant
-l'en-tête CORS manquant, ce qui donne au navigateur la même lecture directe
-et instantanée qu'en local. Configuration **unique** :
+l'en-tête CORS manquant. La page l'interroge **en premier** ; les proxys
+publics restent en secours en parallèle, et sans proxy la page fonctionne
+quand même.
 
-1. Créer un compte Cloudflare gratuit (workers.dev).
-2. Créer un jeton API (Mes profils → Jetons API → *Modifier les scripts
-   Worker*, autorisation `Workers Scripts: Edit`).
-3. GitHub → dépôt → Settings → Secrets and variables → Actions → nouveau
-   secret `CLOUDFLARE_API_TOKEN` avec ce jeton.
-4. Relancer le workflow **« Déploiement du proxy Cloudflare »**
-   (Actions → Run workflow). À chaque `git push` touchant `worker/`, il se
-   redéploie tout seul.
-5. Copier l'URL affichée (`https://perma-ics-proxy.<sous-domaine>.workers.dev`)
-   dans ⚙️ Réglages → « Proxy Cloudflare » de la page — ou la renseigner en
-   dur dans `DEFAULTS.proxyUrl` de `index.html` pour éviter la saisie sur
-   chaque appareil.
+**Configuration en place :**
 
-Tant que le proxy n'est pas déployé, la page fonctionne sans lui (proxys
-publics en parallèle).
+- URL du worker : `https://perma-ics-proxy.fmoreau78470.workers.dev` —
+  préremplie dans `DEFAULTS.proxyUrl` de `index.html`, **rien à saisir sur
+  les appareils** (le champ ⚙️ Réglages → « Proxy Cloudflare » peut rester
+  vide : valeur par défaut utilisée).
+- Compte Cloudflare : sous-domaine workers.dev `fmoreau78470`
+  (Workers & Pages). Sans sous-domaine enregistré, le déploiement crée un
+  worker sans URL (« No URLs enabled ») — c'était le blocage initial.
+- Secret GitHub : `CLOUDFLARE_API_TOKEN` (Settings → Secrets and variables
+  → Actions) — jeton API Cloudflare, permission *Workers Scripts: Edit*.
+- Déploiement : GitHub Actions **« Déploiement du proxy Cloudflare »**
+  (`.github/workflows/deploy-worker.yml`) — automatique à chaque `git push`
+  touchant `worker/`, ou manuel (Actions → Run workflow → branche `main`).
+- Test manuel : ouvrir `https://perma-ics-proxy.fmoreau78470.workers.dev`
+  → « Paramètre ?url= manquant » (le worker est vivant) ; avec
+  `?url=<URL Framagenda encodée>` → l'ICS brut.
+
+En cas de pépin (compte Cloudflare supprimé, jeton expiré…) : la page
+retombe automatiquement sur les proxys publics ; seul le refresh peut être
+plus lent ou aléatoire.
 
 ## Statut d'un évènement : préfixe ou couleur
 
@@ -109,6 +118,8 @@ comptent pas comme jokers recherchés dans le message WhatsApp.
 
 - `index.html` — l'application (1 fichier, zéro dépendance, zéro build)
 - `ics/perma.ics` — ancien cache de l'ICS (plus lu par la page)
+- `worker/worker.js` + `worker/wrangler.toml` — le proxy Cloudflare Workers
+- `.github/workflows/deploy-worker.yml` — déploiement du proxy sur Cloudflare
 - `.github/workflows/update-ics.yml` — mise à jour ven/sam + déclenchement manuel
 
 ## Publier une modification
