@@ -754,42 +754,69 @@ function recurrenceId(ev){
   return {params:'', value: day + 'T' + (ev.dsTime || hm2ics(ev.startT))};
 }
 
+// Côté Framagenda, un groupe récurrent (maître + exceptions) est stocké dans UN
+// SEUL objet ICS. Il faut donc réécrire le SUMMARY du bon VEVENT dans le document.
+
+// Blocs VEVENT d'un ICS
+function veventRe(){ return /BEGIN:VEVENT[\s\S]*?END:VEVENT/g; }
+function blockRid(block){
+  const m = /(?:^|\r\n)RECURRENCE-ID[^:\r\n]*:(\d{8})/.exec(block);
+  return m ? m[1] : null;
+}
+// Remplace (ou insère) le SUMMARY d'un bloc VEVENT
+function setBlockSummary(block, newSum){
+  if (/(^|\r\n)SUMMARY[^\r\n]*/i.test(block)){
+    return block.replace(/(^|\r\n)SUMMARY[^\r\n]*(?:\r\n[ \t][^\r\n]*)*/i,
+      (mm, p1)=> p1 + 'SUMMARY:' + icsEscape(newSum));
+  }
+  return block.replace(/END:VEVENT/i, 'SUMMARY:' + icsEscape(newSum) + '\r\nEND:VEVENT');
+}
+// Remplace le SUMMARY du bon VEVENT : ridDay null = maître (sans RECURRENCE-ID),
+// sinon l'exception dont RECURRENCE-ID tombe ce jour (AAAAMMJJ).
+function setSummaryInIcs(ics, ridDay, newSummary){
+  const re = veventRe();
+  let found = false, out = '', last = 0, m;
+  while ((m = re.exec(ics))){
+    const b = m[0];
+    const isTarget = ridDay === null ? !blockRid(b) : blockRid(b) === ridDay;
+    if (!found && isTarget){
+      out += ics.slice(last, m.index) + setBlockSummary(b, newSummary);
+      last = m.index + b.length;
+      found = true;
+    }
+  }
+  if (!found) throw new Error(ridDay ? 'exception introuvable dans l\'objet ICS' : 'VEVENT maître introuvable dans l\'objet ICS');
+  return out + ics.slice(last);
+}
+
 // Écrit la nouvelle occurrence : exception CalDAV (cette date seulement),
 // ou l'évènement lui-même s'il n'est pas récurrent.
 async function writeOccurrence(ev, newSummary){
   const res = await fetchEventResources(ev.uid);
   if (!res.master && !res.exceptions.length) throw new Error('évènement introuvable dans l\'agenda CalDAV (vérifie l\'agenda choisi dans les Réglages)');
-  const newSum = 'SUMMARY:' + icsEscape(newSummary);
-  const cal = settings.caldavCalendar.replace(/\/+$/,'');
+  const ridDay = ymd(ev.date);
 
   // évènement non récurrent (ni maître récurrent, ni exception) : l'occurrence EST le maître
   if (!ev.rrule && !ev.rid){
     if (!res.master) throw new Error('évènement maître introuvable');
-    const b = res.master.ics;
-    const body = /(^|\r\n)SUMMARY[^\r\n]*/i.test(b)
-      ? b.replace(/(^|\r\n)SUMMARY[^\r\n]*/i, '$1' + newSum)
-      : b.replace(/END:VEVENT/i, newSum + '\r\nEND:VEVENT');
+    const body = setSummaryInIcs(res.master.ics, null, newSummary);
     await davFetch('PUT', res.master.href, {'Content-Type':'text/calendar; charset=utf-8'}, body);
     return 'évènement modifié';
   }
 
-  // exception déjà existante pour cette date : on la réécrit
-  const ridDay = ymd(ev.date);
+  // exception déjà existante pour cette date : on la réécrit dans l'objet du groupe
   const exc = res.exceptions.find(x=> x.ev.rid === ridDay);
   if (exc){
-    const b = exc.ics;
-    const body = /(^|\r\n)SUMMARY[^\r\n]*/i.test(b)
-      ? b.replace(/(^|\r\n)SUMMARY[^\r\n]*/i, '$1' + newSum)
-      : b.replace(/END:VEVENT/i, newSum + '\r\nEND:VEVENT');
+    const body = setSummaryInIcs(exc.ics, ridDay, newSummary);
     await davFetch('PUT', exc.href, {'Content-Type':'text/calendar; charset=utf-8'}, body);
     return 'occurrence modifiée';
   }
 
-  // nouvelle exception, construite à partir du maître
+  // nouvelle exception : ajoutée au VCALENDAR du groupe (même objet), pas un objet séparé
   if (!res.master) throw new Error('évènement maître introuvable');
   const m = res.master.ev;
   const rid = recurrenceId(ev);
-  const L = ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//perma-traouquet//edition-occurrence//FR','BEGIN:VEVENT',
+  const L = ['BEGIN:VEVENT',
     'UID:' + m.uid,
     'RECURRENCE-ID' + rid.params + ':' + rid.value];
   if (m.allDay){
@@ -799,9 +826,10 @@ async function writeOccurrence(ev, newSummary){
     if (m.hasEnd)
       L.push('DTEND' + m.deParams + ':' + ridDay + 'T' + (m.deTime || hm2ics(m.endT)) + (m.deUTC ? 'Z' : ''));
   }
-  L.push(newSum, 'DTSTAMP:' + icsStamp(), 'END:VEVENT','END:VCALENDAR');
-  const href = cal + '/' + encodeURIComponent(m.uid) + '-' + ridDay + '.ics';
-  await davFetch('PUT', href, {'Content-Type':'text/calendar; charset=utf-8'}, L.join('\r\n'));
+  L.push('SUMMARY:' + icsEscape(newSummary), 'DTSTAMP:' + icsStamp(), 'END:VEVENT');
+  const body = res.master.ics.replace(/END:VCALENDAR[ \t]*\r?\n?[ \t]*$/i, L.join('\r\n') + '\r\nEND:VCALENDAR\r\n');
+  if (body === res.master.ics) throw new Error('objet ICS mal formé (END:VCALENDAR introuvable)');
+  await davFetch('PUT', res.master.href, {'Content-Type':'text/calendar; charset=utf-8'}, body);
   return 'exception créée pour cette date';
 }
 
