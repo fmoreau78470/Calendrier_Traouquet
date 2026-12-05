@@ -677,7 +677,10 @@ function davFetch(method, href, headers, body, creds){
     .then(async r=>{
       if (!r.ok){
         const t = await r.text().catch(()=> '');
-        throw new Error('CalDAV ' + method + ' → HTTP ' + r.status + (t ? ' — ' + t.slice(0,180) : ''));
+        // message lisible de l'erreur (Sabre renvoie du XML : on isole <s:message>)
+        const mm = /<s:message>([\s\S]*?)<\/s:message>/i.exec(t);
+        const detail = (mm ? mm[1] : t).replace(/\s+/g,' ').trim().slice(0,160);
+        throw new Error('CalDAV ' + method + ' → HTTP ' + r.status + (detail ? ' — ' + detail : ''));
       }
       return r;
     });
