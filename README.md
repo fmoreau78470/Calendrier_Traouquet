@@ -118,6 +118,14 @@ Framagenda** :
   existe déjà pour cette date, elle est réécrite ;
 - évènement non récurrent : le `SUMMARY` de l'évènement est modifié.
 
+Note technique : Framagenda stocke un groupe récurrent (maître + toutes
+ses exceptions) dans **un seul objet ICS**. La page récupère donc l'objet
+complet (REPORT filtré sur l'UID, collation `i;ascii-casemap` — la seule
+acceptée), réécrit le `SUMMARY` du **bon VEVENT** (celui portant le
+`RECURRENCE-ID` du jour, ou le bloc maître pour un évènement non
+récurrent) et renvoie l'objet entier en `PUT`. Une nouvelle exception est
+ajoutée au `VCALENDAR` du groupe, pas dans un objet séparé.
+
 Le tableau et le message WhatsApp se rafraîchissent automatiquement après
 l'écriture ; Thunderbird et eTar voient la modification au prochain
 rafraîchissement de leur agenda. **Périmètre volontairement limité** :
@@ -128,9 +136,13 @@ récurrences.
 **Configuration (une fois par appareil, ⚙️ Réglages) :**
 
 1. Créer un **mot de passe d'application** dans Framagenda (Paramètres →
-   Sécurité → Périphériques et sessions → mot de passe d'application),
-   pas le mot de passe principal.
-2. Saisir l'identifiant Framagenda et ce mot de passe, puis cliquer sur
+   Sécurité → Périphériques et sessions → « Créer un nouveau mot de passe
+   d'application ») : Framagenda demande d'abord le **mot de passe de
+   compte** pour confirmer, puis **génère et affiche une chaîne aléatoire,
+   une seule fois** — c'est elle qu'il faut copier, pas le mot de passe
+   principal (qu'on ne peut pas choisir soi-même).
+2. Saisir l'identifiant Framagenda (le nom ou l'**adresse email** du
+   compte, les deux sont acceptés) et ce mot de passe, puis cliquer sur
    **🔎 Détecter les agendas** et choisir l'agenda, puis *Enregistrer les
    réglages*. Le mot de passe reste dans le `localStorage` de l'appareil ;
    il n'est jamais stocké côté worker.
