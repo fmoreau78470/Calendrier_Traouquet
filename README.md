@@ -14,6 +14,7 @@
 | **Tableau** | cellules colorées 🟢 Permanent.e · 🟡 Joker s'est proposé.e · 🔴 Joker recherché.e · 🟠 Fermeture exceptionnelle (orthographe inclusive) — ou préfixe du titre (`P-`, `J-`, `?`) prioritaire sur la couleur |
 | **Image PNG** | bouton « 🖼️ Copier le tableau en image » — prêt pour WhatsApp (netteté 2×, remplace la capture d'écran) |
 | **Message WhatsApp** | bouton « 📋 Copier le message » — bonjour, planning de la semaine (arrêté au dernier jour ouvert), un 🔴 par joker recherché, formule inclusive accordée au nombre (`Un.e joker est recherché.e pour le/les créneau/x suivant/s…`), gras WhatsApp inclus ; semaine entièrement pourvue → « ✅ Toutes les permanences sont pourvues » + merci nominatif aux jokers (🎉) |
+| **Édition des occurrences** | clic sur une cellule du tableau → statut + prénom, **écrits dans Framagenda** via CalDAV (exception limitée à cette date) ; réservé au propriétaire (mot de passe d'application) |
 | **Mise à jour des données** | bouton **🔄 Récupérer l'ICS** : proxy Cloudflare interrogé **en premier** (lecture directe Framagenda), proxys publics en secours en parallèle — la première réponse valide gagne |
 | **Droits** | lecture seule via le lien de partage Framagenda — toi seul modifies le calendrier |
 | **Coût / serveur** | 0 €, aucun serveur dédié (Pages + Actions gratuits) |
@@ -104,6 +105,52 @@ tableau et l'évènement est ignoré.
 le tableau affiche alors le créneau en 🟠 orange avec la mention
 « Fermeture exceptionnelle » (au lieu du prénom), et ces créneaux ne
 comptent pas comme jokers recherchés dans le message WhatsApp.
+
+## Édition des occurrences (CalDAV)
+
+Clic sur une cellule du tableau (hors créneaux vides et fermetures) →
+boîte d'édition : statut (🟢 `P-`, 🟡 `J-`, 🔴 `?`) + prénom. À
+l'enregistrement, la modification est **écrite réellement dans
+Framagenda** :
+
+- évènement récurrent : création d'une **exception** (`RECURRENCE-ID` =
+  cette date) — les autres semaines ne changent pas ; si une exception
+  existe déjà pour cette date, elle est réécrite ;
+- évènement non récurrent : le `SUMMARY` de l'évènement est modifié.
+
+Note technique : Framagenda stocke un groupe récurrent (maître + toutes
+ses exceptions) dans **un seul objet ICS**. La page récupère donc l'objet
+complet (REPORT filtré sur l'UID, collation `i;ascii-casemap` — la seule
+acceptée), réécrit le `SUMMARY` du **bon VEVENT** (celui portant le
+`RECURRENCE-ID` du jour, ou le bloc maître pour un évènement non
+récurrent) et renvoie l'objet entier en `PUT`. Une nouvelle exception est
+ajoutée au `VCALENDAR` du groupe, pas dans un objet séparé.
+
+Le tableau et le message WhatsApp se rafraîchissent automatiquement après
+l'écriture ; Thunderbird et eTar voient la modification au prochain
+rafraîchissement de leur agenda. **Périmètre volontairement limité** :
+pas de création, suppression ni fermeture de créneau — tout cela reste
+dans le client CalDAV (Thunderbird, eTar), qui gère très bien les
+récurrences.
+
+**Configuration (une fois par appareil, ⚙️ Réglages) :**
+
+1. Créer un **mot de passe d'application** dans Framagenda (Paramètres →
+   Sécurité → Périphériques et sessions → « Créer un nouveau mot de passe
+   d'application ») : Framagenda demande d'abord le **mot de passe de
+   compte** pour confirmer, puis **génère et affiche une chaîne aléatoire,
+   une seule fois** — c'est elle qu'il faut copier, pas le mot de passe
+   principal (qu'on ne peut pas choisir soi-même).
+2. Saisir l'identifiant Framagenda (le nom ou l'**adresse email** du
+   compte, les deux sont acceptés) et ce mot de passe, puis cliquer sur
+   **🔎 Détecter les agendas** et choisir l'agenda, puis *Enregistrer les
+   réglages*. Le mot de passe reste dans le `localStorage` de l'appareil ;
+   il n'est jamais stocké côté worker.
+
+Côté serveur, le worker relaye les requêtes CalDAV (`PROPFIND`, `REPORT`,
+`GET`, `PUT`) vers `framagenda.org` sur sa route `/caldav/…` en ajoutant
+les en-têtes CORS — l'authentification Basic transite de la page vers
+Framagenda sans être interceptée ni stockée.
 
 ## Droits et sécurité
 

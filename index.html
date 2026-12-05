@@ -48,6 +48,11 @@
   .dot{display:inline-block;width:.9em;height:.9em;border-radius:3px;margin-right:.3rem;vertical-align:-.05em}
   #srcInfo{font-size:.8rem;color:#667}
   .ok{color:#2c7a2c}.err{color:#b03030}
+  td[data-ei]{cursor:pointer}
+  dialog{border:1px solid var(--line);border-radius:12px;padding:1rem 1.1rem;max-width:24rem;width:92%;font:inherit}
+  dialog::backdrop{background:rgba(20,25,40,.4)}
+  dialog h2{font-size:1rem;margin:.1rem 0 .5rem}
+  .radioRow{display:flex;gap:.4rem;align-items:center;margin:.25rem 0}
   @media print{ header,.actions,details,#msgActions{display:none} body{background:#fff} .card{border:none} }
 </style>
 </head>
@@ -97,6 +102,23 @@
         <label for="proxyUrl">Proxy Cloudflare (lecture directe Framagenda) — vide = proxy par défaut</label>
         <input type="text" id="proxyUrl">
       </div>
+      <p class="muted" style="margin-top:1rem">Édition des occurrences (écriture réelle dans Framagenda, cette date seulement)&nbsp;:</p>
+      <div class="field">
+        <label for="caldavUser">Identifiant Framagenda</label>
+        <input type="text" id="caldavUser">
+      </div>
+      <div class="field">
+        <label for="caldavPass">Mot de passe d'application Framagenda (CalDAV) — reste sur cet appareil</label>
+        <input type="password" id="caldavPass" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="caldavCalendar">Agenda à modifier (détecté par le bouton ci-dessous)</label>
+        <select id="caldavCalendar"></select>
+      </div>
+      <div class="actions">
+        <button id="detectCal">🔎 Détecter les agendas</button>
+        <span id="calInfo" class="muted"></span>
+      </div>
       <p class="muted">Jours de fermeture (colonnes masquées) :</p>
       <div id="closedDays" style="display:flex;gap:.6rem;flex-wrap:wrap;margin:.3rem 0 .8rem"></div>
       <p class="muted">Correspondance couleur Framagenda → signification&nbsp;:</p>
@@ -111,6 +133,24 @@
     </details>
   </section>
 </main>
+
+<dialog id="editDlg">
+  <h2>Modifier l'occurrence</h2>
+  <p id="editCtx" class="muted"></p>
+  <div class="field">
+    <label>Statut</label>
+    <div id="editStatus"></div>
+  </div>
+  <div class="field">
+    <label for="editName">Prénom</label>
+    <input type="text" id="editName">
+  </div>
+  <div class="actions">
+    <button class="primary" id="editSave">💾 Enregistrer dans Framagenda</button>
+    <button id="editCancel">Annuler</button>
+  </div>
+  <p id="editInfo" class="muted"></p>
+</dialog>
 
 <script>
 'use strict';
@@ -127,7 +167,10 @@ const DEFAULTS = {
     palevioletred: 'red',
     darkslateblue: 'other',
     other:         'other'
-  }
+  },
+  caldavUser: '',
+  caldavPass: '',      // mot de passe d'application Framagenda (resté sur l'appareil)
+  caldavCalendar: ''   // href CalDAV de l'agenda à modifier (détecté dans les Réglages)
 };
 let settings = loadSettings();
 function loadSettings(){
@@ -256,6 +299,8 @@ function parseIcs(text){
     const stat  = prop('STATUS');
     const ridRaw= (prop('RECURRENCE-ID')||'').slice(0,8);
     const isDate= /VALUE=DATE/.test(params('DTSTART'));
+    const dsParams = params('DTSTART');
+    const deParams = params('DTEND');
     const dsRaw = prop('DTSTART'); if(!dsRaw) continue;
     const d     = iDate(dsRaw);
     if (!d) continue;
@@ -265,7 +310,13 @@ function parseIcs(text){
       date: d,           // Date locale (heure affichée = heure écrite)
       endT: dEnd ? hm(dEnd) : (d ? hm(d) : ''),
       startT: d ? hm(d) : '',
-      allDay: isDate});
+      allDay: isDate,
+      // champs bruts pour construire une exception CalDAV à l'édition
+      dsParams, deParams,
+      dsUTC: /Z\s*$/.test(dsRaw), deUTC: /Z\s*$/.test(deRaw),
+      dsTime: (dsRaw.match(/T(\d{6})/)||[])[1] || '',
+      deTime: (deRaw.match(/T(\d{6})/)||[])[1] || '',
+      hasEnd: !!deRaw});
   }
   return evs;
 }
@@ -292,7 +343,7 @@ function eventsForWeek(evs, ws){
       const freq = /FREQ=([^;]+)/i.exec(e.rrule)?.[1] || 'weekly';
       if (freq.toLowerCase()==='weekly'){
         const byday = /BYDAY=([A-Z,]+)/i.exec(e.rrule)?.[1]
-                      || [DOWKEY[e.date.getDay()]];
+                      || DOWKEY[e.date.getDay()];
         const days = byday.split(',').map(s=>DOWIDX[s.trim()]);
         const interval = +(/INTERVAL=(\d+)/i.exec(e.rrule)?.[1] || 1);
         const untilInst = untilInstant(e.rrule);
@@ -398,6 +449,7 @@ function renderAll(){
 
   weekEvs.sort((a,b)=> a.date- b.date || a.startT.localeCompare(b.startT));
   currentWeekEvs = weekEvs;
+  const editableEvs = [];   // occurrences cliquables (écriture CalDAV)
 
   // créneaux (lignes) distincts de la semaine
   const slots = [...new Set(weekEvs.map(e=>e.startT+'-'+(e.endT||e.startT)))]
@@ -423,12 +475,21 @@ function renderAll(){
       const sts = cell.map(statusOf);
       const cls = sts.includes('closed') ? 'st-closed' : sts.includes('red') ? 'st-red' : sts.includes('yellow') ? 'st-yellow'
                 : sts.includes('green') ? 'st-green' : 'st-other';
-      html += '<td class="'+cls+'"><span class="names">'+names+'</span></td>';
+      const ev0 = cell[0];
+      let eAttr = '';
+      if (ev0 && !ev0.closed && ev0.uid){
+        const ei = editableEvs.length; editableEvs.push(ev0);
+        eAttr = ' data-ei="'+ei+'" title="Cliquer pour modifier (écrit dans Framagenda)"';
+      }
+      html += '<td class="'+cls+'"'+eAttr+'><span class="names">'+names+'</span></td>';
     }
     html += '</tr>';
   }
   html += '</tbody></table>';
   document.getElementById('tableWrap').innerHTML = html;
+  document.querySelectorAll('#tableWrap td[data-ei]').forEach(td=>{
+    td.onclick = ()=> openEditor(editableEvs[+td.dataset.ei]);
+  });
 
   let srcTxt = 'Données : '+srcUsed+' · calendrier lecture seule (les adhérents ne peuvent rien y modifier).';
   if (badTitles.size)
@@ -597,6 +658,227 @@ function updateMessage(weekEvs){
   ta.value = txt;
 }
 
+/* ================= Édition d'occurrence (CalDAV, via le proxy) ================= */
+// Le worker ajoute CORS aux requêtes CalDAV ; l'authentification (Basic,
+// mot de passe d'application) est transmise par la page, jamais stockée côté worker.
+let editEv = null;
+
+function caldavReady(){
+  return !!(settings.caldavUser && settings.caldavPass && settings.caldavCalendar && (settings.proxyUrl||'').trim());
+}
+
+function davFetch(method, href, headers, body, creds){
+  const c = creds || {user: settings.caldavUser, pass: settings.caldavPass};
+  const base = (settings.proxyUrl||'').trim().replace(/\/+$/,'');
+  const h = Object.assign({
+    'Authorization': 'Basic ' + btoa(unescape(encodeURIComponent(c.user + ':' + c.pass)))
+  }, headers||{});
+  return fetch(base + '/caldav' + href, {method, headers:h, body: body || undefined, cache:'no-store'})
+    .then(async r=>{
+      if (!r.ok){
+        const t = await r.text().catch(()=> '');
+        // message lisible de l'erreur (Sabre renvoie du XML : on isole <s:message>)
+        const mm = /<s:message>([\s\S]*?)<\/s:message>/i.exec(t);
+        const detail = (mm ? mm[1] : t).replace(/\s+/g,' ').trim().slice(0,160);
+        throw new Error('CalDAV ' + method + ' → HTTP ' + r.status + (detail ? ' — ' + detail : ''));
+      }
+      return r;
+    });
+}
+// href renvoyé par le serveur : chemin absolu (ou URL complète) — on veut un chemin
+function hrefPath(h){
+  if (/^https?:/i.test(h)){ try { return new URL(h).pathname; } catch(e){} }
+  return h;
+}
+
+// Liste les collections de type calendrier de l'utilisateur (PROPFIND Depth:1)
+async function listCalendars(user, pass){
+  const body = '<?xml version="1.0" encoding="UTF-8"?>'
+    + '<D:propfind xmlns:D="DAV:"><D:prop><D:resourcetype/><D:displayname/></D:prop></D:propfind>';
+  const r = await davFetch('PROPFIND', '/remote.php/dav/calendars/' + encodeURIComponent(user) + '/',
+    {Depth:'1', 'Content-Type':'application/xml; charset=utf-8'}, body, {user, pass});
+  const xml = await r.text();
+  const out = [];
+  const re = /<(?:[A-Za-z0-9]+:)?response(?:\s[^>]*)?>([\s\S]*?)<\/(?:[A-Za-z0-9]+:)?response>/g; let m;
+  while ((m = re.exec(xml))){
+    const blk = m[1];
+    if (!/<(?:[A-Za-z0-9]+:)?calendar(?:\s*\/)?\s*>/.test(blk)) continue;   // écarte inbox/outbox
+    const hh = blk.match(/<(?:[A-Za-z0-9]+:)?href>\s*([^<\s]+)\s*</);
+    if (!hh) continue;
+    const nm = blk.match(/<(?:[A-Za-z0-9]+:)?displayname>\s*([^<]*)\s*</);
+    out.push({href: hrefPath(hh[1]), name: nm ? nm[1] : calNameFromHref(hh[1])});
+  }
+  return out;
+}
+
+// Ressources ICS de l'évènement (maître + exceptions) : REPORT filtré sur l'UID
+async function fetchEventResources(uid, user, pass){
+  const body = '<?xml version="1.0" encoding="UTF-8"?>'
+    + '<C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">'
+    + '<D:prop><D:getetag/></D:prop>'
+    + '<C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT">'
+    + '<C:prop-filter name="UID"><C:text-match collation="i;ascii-casemap">' + escXml(uid) + '</C:text-match></C:prop-filter>'
+    + '</C:comp-filter></C:comp-filter></C:filter></C:calendar-query>';
+  const r = await davFetch('REPORT', settings.caldavCalendar,
+    {Depth:'1', 'Content-Type':'application/xml; charset=utf-8'}, body, user ? {user, pass} : undefined);
+  const xml = await r.text();
+  const hrefs = [];
+  const re = /<(?:[A-Za-z0-9]+:)?href>\s*([^<\s]+)\s*</g; let m;
+  while ((m = re.exec(xml))) hrefs.push(hrefPath(decodeURIComponent(m[1])));
+  const res = {master:null, exceptions:[]};
+  for (const h of hrefs){
+    try{
+      const g = await davFetch('GET', h, {}, null, user ? {user, pass} : undefined);
+      const ics = await g.text();
+      for (const e of parseIcs(ics)){
+        if (e.uid !== uid) continue;
+        if (e.rid) res.exceptions.push({href:h, ev:e, ics});
+        else res.master = {href:h, ev:e, ics};
+      }
+    }catch(e){ /* ressource illisible : on continue avec les autres */ }
+  }
+  return res;
+}
+
+function hm2ics(t){ const p = String(t||'00:00').split(':'); return p[0] + p[1] + '00'; }
+function icsEscape(s){ return s.replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,'); }
+function icsStamp(){ return new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,''); }
+
+// RECURRENCE-ID de l'occurrence, au même format que le DTSTART du maître (TZID, UTC, flottant, DATE)
+function recurrenceId(ev){
+  const day = ymd(ev.date);
+  if (ev.allDay) return {params:';VALUE=DATE', value: day};
+  const tz = (/TZID=([^;]+)/.exec(ev.dsParams||'')||[])[1];
+  if (tz) return {params:';TZID='+tz, value: day + 'T' + (ev.dsTime || hm2ics(ev.startT))};
+  if (ev.dsUTC) return {params:'', value: day + 'T' + (ev.dsTime || hm2ics(ev.startT)) + 'Z'};
+  return {params:'', value: day + 'T' + (ev.dsTime || hm2ics(ev.startT))};
+}
+
+// Côté Framagenda, un groupe récurrent (maître + exceptions) est stocké dans UN
+// SEUL objet ICS. Il faut donc réécrire le SUMMARY du bon VEVENT dans le document.
+
+// Blocs VEVENT d'un ICS
+function veventRe(){ return /BEGIN:VEVENT[\s\S]*?END:VEVENT/g; }
+function blockRid(block){
+  const m = /(?:^|\r\n)RECURRENCE-ID[^:\r\n]*:(\d{8})/.exec(block);
+  return m ? m[1] : null;
+}
+// Remplace (ou insère) le SUMMARY d'un bloc VEVENT
+function setBlockSummary(block, newSum){
+  if (/(^|\r\n)SUMMARY[^\r\n]*/i.test(block)){
+    return block.replace(/(^|\r\n)SUMMARY[^\r\n]*(?:\r\n[ \t][^\r\n]*)*/i,
+      (mm, p1)=> p1 + 'SUMMARY:' + icsEscape(newSum));
+  }
+  return block.replace(/END:VEVENT/i, 'SUMMARY:' + icsEscape(newSum) + '\r\nEND:VEVENT');
+}
+// Remplace le SUMMARY du bon VEVENT : ridDay null = maître (sans RECURRENCE-ID),
+// sinon l'exception dont RECURRENCE-ID tombe ce jour (AAAAMMJJ).
+function setSummaryInIcs(ics, ridDay, newSummary){
+  const re = veventRe();
+  let found = false, out = '', last = 0, m;
+  while ((m = re.exec(ics))){
+    const b = m[0];
+    const isTarget = ridDay === null ? !blockRid(b) : blockRid(b) === ridDay;
+    if (!found && isTarget){
+      out += ics.slice(last, m.index) + setBlockSummary(b, newSummary);
+      last = m.index + b.length;
+      found = true;
+    }
+  }
+  if (!found) throw new Error(ridDay ? 'exception introuvable dans l\'objet ICS' : 'VEVENT maître introuvable dans l\'objet ICS');
+  return out + ics.slice(last);
+}
+
+// Écrit la nouvelle occurrence : exception CalDAV (cette date seulement),
+// ou l'évènement lui-même s'il n'est pas récurrent.
+async function writeOccurrence(ev, newSummary){
+  const res = await fetchEventResources(ev.uid);
+  if (!res.master && !res.exceptions.length) throw new Error('évènement introuvable dans l\'agenda CalDAV (vérifie l\'agenda choisi dans les Réglages)');
+  const ridDay = ymd(ev.date);
+
+  // évènement non récurrent (ni maître récurrent, ni exception) : l'occurrence EST le maître
+  if (!ev.rrule && !ev.rid){
+    if (!res.master) throw new Error('évènement maître introuvable');
+    const body = setSummaryInIcs(res.master.ics, null, newSummary);
+    await davFetch('PUT', res.master.href, {'Content-Type':'text/calendar; charset=utf-8'}, body);
+    return 'évènement modifié';
+  }
+
+  // exception déjà existante pour cette date : on la réécrit dans l'objet du groupe
+  const exc = res.exceptions.find(x=> x.ev.rid === ridDay);
+  if (exc){
+    const body = setSummaryInIcs(exc.ics, ridDay, newSummary);
+    await davFetch('PUT', exc.href, {'Content-Type':'text/calendar; charset=utf-8'}, body);
+    return 'occurrence modifiée';
+  }
+
+  // nouvelle exception : ajoutée au VCALENDAR du groupe (même objet), pas un objet séparé
+  if (!res.master) throw new Error('évènement maître introuvable');
+  const m = res.master.ev;
+  const rid = recurrenceId(ev);
+  const L = ['BEGIN:VEVENT',
+    'UID:' + m.uid,
+    'RECURRENCE-ID' + rid.params + ':' + rid.value];
+  if (m.allDay){
+    L.push('DTSTART;VALUE=DATE:' + ridDay);
+  } else {
+    L.push('DTSTART' + m.dsParams + ':' + ridDay + 'T' + (m.dsTime || hm2ics(m.startT)) + (m.dsUTC ? 'Z' : ''));
+    if (m.hasEnd)
+      L.push('DTEND' + m.deParams + ':' + ridDay + 'T' + (m.deTime || hm2ics(m.endT)) + (m.deUTC ? 'Z' : ''));
+  }
+  L.push('SUMMARY:' + icsEscape(newSummary), 'DTSTAMP:' + icsStamp(), 'END:VEVENT');
+  const body = res.master.ics.replace(/END:VCALENDAR[ \t]*\r?\n?[ \t]*$/i, L.join('\r\n') + '\r\nEND:VCALENDAR\r\n');
+  if (body === res.master.ics) throw new Error('objet ICS mal formé (END:VCALENDAR introuvable)');
+  await davFetch('PUT', res.master.href, {'Content-Type':'text/calendar; charset=utf-8'}, body);
+  return 'exception créée pour cette date';
+}
+
+/* --- boîte de dialogue d'édition --- */
+function openEditor(ev){
+  if (!ev) return;
+  editEv = ev;
+  const p = parseTitle(ev.summ);
+  document.getElementById('editCtx').textContent =
+    DAY_NAMES[(ev.date.getDay()+6)%7] + ' ' + pad2(ev.date.getDate()) + '/' + pad2(ev.date.getMonth()+1)
+    + ' · ' + fmtSlot(ev.startT) + ' → ' + fmtSlot(ev.endT||ev.startT)
+    + (ev.rrule ? ' — cette date seulement, les autres semaines ne changent pas.' : ' — évènement non récurrent.');
+  const cur = p ? p.status : 'green';
+  document.getElementById('editStatus').innerHTML =
+    [['green','🟢 Permanent.e (préfixe P-)'],
+     ['yellow','🟡 Joker proposé.e (préfixe J-)'],
+     ['red','🔴 Joker recherché.e (préfixe ?)']]
+    .map(([v,l])=>'<label class="radioRow"><input type="radio" name="editSt" value="'+v+'"'+(cur===v?' checked':'')+'> '+l+'</label>').join('');
+  document.getElementById('editName').value = p && p.name ? p.name : (ev.summ || '');
+  document.getElementById('editInfo').textContent = caldavReady() ? '' :
+    'Édition inactive : configure CalDAV dans ⚙️ Réglages (identifiant, mot de passe d\'application, agenda).';
+  document.getElementById('editSave').disabled = false;
+  document.getElementById('editDlg').showModal();
+}
+
+document.getElementById('editCancel').onclick = ()=> document.getElementById('editDlg').close();
+document.getElementById('editSave').onclick = async ()=>{
+  if (!editEv) return;
+  const inf = document.getElementById('editInfo');
+  const name = document.getElementById('editName').value.trim();
+  const st = (document.querySelector('input[name="editSt"]:checked')||{}).value || 'green';
+  if (!name){ inf.textContent = 'Indique un prénom.'; return; }
+  if (!caldavReady()){ inf.textContent = 'Configure CalDAV dans ⚙️ Réglages d\'abord (identifiant, mot de passe d\'application, agenda).'; return; }
+  const prefix = st === 'red' ? '? ' : st === 'green' ? 'P-' : 'J-';
+  const btn = document.getElementById('editSave');
+  btn.disabled = true;
+  inf.textContent = '⏳ Écriture dans Framagenda…';
+  try{
+    const msg = await writeOccurrence(editEv, prefix + name);
+    document.getElementById('editDlg').close();
+    info('✅ ' + msg + ' — rafraîchissement…');
+    await fetchIcs();
+    info('✅ ' + msg + ' — tableau à jour');
+  }catch(e){
+    inf.textContent = '❌ ' + e.message;
+    btn.disabled = false;
+  }
+};
+
 /* ================= UI ================= */
 function goWeek(n){ weekStart = addDays(weekStart, 7*n); renderAll(); }
 let icsBusy = false;
@@ -622,6 +904,12 @@ function buildSettingsUI(){
   document.getElementById('icsUrl').value = settings.icsUrl;
   document.getElementById('proxyUrl').value = settings.proxyUrl || '';
   document.getElementById('shopName').value = settings.shopName;
+  document.getElementById('caldavUser').value = settings.caldavUser || '';
+  document.getElementById('caldavPass').value = settings.caldavPass || '';
+  const calSel = document.getElementById('caldavCalendar');
+  calSel.innerHTML = settings.caldavCalendar
+    ? '<option selected value="'+escapeHtml(settings.caldavCalendar)+'">'+escapeHtml(calNameFromHref(settings.caldavCalendar))+'</option>'
+    : '<option value="">— non détecté —</option>';
   const cd = document.getElementById('closedDays');
   cd.innerHTML = DAY_SHORT.map((lbl,i)=>{
     const key = DOWKEY[(i+1)%7];
@@ -657,9 +945,36 @@ document.getElementById('saveSettings').onclick = ()=>{
     proxyUrl: document.getElementById('proxyUrl').value.trim(),
     shopName: document.getElementById('shopName').value.trim() || 'Permanences',
     closedDays: closed,
-    colormap: cm
+    colormap: cm,
+    caldavUser: document.getElementById('caldavUser').value.trim(),
+    caldavPass: document.getElementById('caldavPass').value || settings.caldavPass || '',
+    caldavCalendar: document.getElementById('caldavCalendar').value || settings.caldavCalendar || ''
   });
   saveSettings(); renderAll(); info('Réglages enregistrés');
+};
+
+// Détection CalDAV : liste les agendas de l'utilisateur (PROPFIND) pour l'édition d'occurrence
+function calNameFromHref(href){
+  const seg = (href||'').split('/').filter(Boolean).pop() || '';
+  try { return decodeURIComponent(seg); } catch(e){ return seg; }
+}
+document.getElementById('detectCal').onclick = async ()=>{
+  const inf = document.getElementById('calInfo');
+  const user = document.getElementById('caldavUser').value.trim();
+  const pass = document.getElementById('caldavPass').value || settings.caldavPass || '';
+  if (!user || !pass){ inf.textContent = 'Renseigne d\'abord l\'identifiant et le mot de passe d\'application.'; return; }
+  inf.textContent = '⏳ Détection…';
+  try{
+    const cals = await listCalendars(user, pass);
+    const sel = document.getElementById('caldavCalendar');
+    sel.innerHTML = cals.length
+      ? cals.map(c=>'<option value="'+escapeHtml(c.href)+'">'+escapeHtml(c.name)+'</option>').join('')
+      : '<option value="">— aucun agenda détecté —</option>';
+    if (settings.caldavCalendar) sel.value = settings.caldavCalendar;
+    inf.textContent = cals.length
+      ? cals.length + ' agenda(s) trouvé(s) — choisis-le puis enregistre les réglages.'
+      : 'Aucun agenda trouvé pour cet identifiant.';
+  }catch(e){ inf.textContent = '❌ ' + e.message; }
 };
 
 function escapeHtml(s){ return s.replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
