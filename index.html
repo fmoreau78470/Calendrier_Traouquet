@@ -141,7 +141,7 @@
     <label>Statut</label>
     <div id="editStatus"></div>
   </div>
-  <div class="field">
+  <div class="field" id="editNameField">
     <label for="editName">Prénom</label>
     <input type="text" id="editName">
   </div>
@@ -849,10 +849,11 @@ function openEditor(ev){
   document.getElementById('editStatus').innerHTML =
     [['green','🟢 Permanent.e (préfixe P-)'],
      ['yellow','🟡 Joker proposé.e (préfixe J-)'],
-     ['red','🔴 Joker recherché.e (préfixe ?, prénom facultatif)']]
+     ['red','🔴 Joker recherché.e (préfixe ?, affiché ??)']]
     .map(([v,l])=>'<label class="radioRow"><input type="radio" name="editSt" value="'+v+'"'+(cur===v?' checked':'')+'> '+l+'</label>').join('');
+  // prénom masqué pour un joker recherché (affiché « ?? »), montré sinon
+  document.getElementById('editNameField').style.display = cur==='red' ? 'none' : '';
   document.getElementById('editName').value = p ? p.name : (ev.summ || '');
-  document.getElementById('editName').placeholder = 'Prénom (vide avec « Joker recherché » = ??)';
   document.getElementById('editInfo').textContent = caldavReady() ? '' :
     'Édition inactive : configure CalDAV dans ⚙️ Réglages (identifiant, mot de passe d\'application, agenda).';
   document.getElementById('editSave').disabled = false;
@@ -860,15 +861,20 @@ function openEditor(ev){
 }
 
 document.getElementById('editCancel').onclick = ()=> document.getElementById('editDlg').close();
+// la case prénom suit le statut choisi : cachée pour « Joker recherché » (affiché ??)
+document.getElementById('editStatus').addEventListener('change', ()=>{
+  const st = (document.querySelector('input[name="editSt"]:checked')||{}).value;
+  document.getElementById('editNameField').style.display = st==='red' ? 'none' : '';
+});
 document.getElementById('editSave').onclick = async ()=>{
   if (!editEv) return;
   const inf = document.getElementById('editInfo');
   const name = document.getElementById('editName').value.trim();
   const st = (document.querySelector('input[name="editSt"]:checked')||{}).value || 'green';
-  // prénom facultatif pour un joker recherché (affiché « ?? » dans le tableau)
   if (!name && st !== 'red'){ inf.textContent = 'Indique un prénom.'; return; }
   if (!caldavReady()){ inf.textContent = 'Configure CalDAV dans ⚙️ Réglages d\'abord (identifiant, mot de passe d\'application, agenda).'; return; }
-  const prefix = st === 'red' ? (name ? '? ' : '?') : st === 'green' ? 'P-' : 'J-';
+  // joker recherché : toujours sans prénom (titre « ? » seul, affiché « ?? »)
+  const prefix = st === 'red' ? '?' : st === 'green' ? 'P-' : 'J-';
   const btn = document.getElementById('editSave');
   btn.disabled = true;
   inf.textContent = '⏳ Écriture dans Framagenda…';

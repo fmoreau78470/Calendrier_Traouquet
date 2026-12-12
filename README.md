@@ -112,8 +112,9 @@ comptent pas comme jokers recherchés dans le message WhatsApp.
 ## Édition des occurrences (CalDAV)
 
 Clic sur une cellule du tableau (hors créneaux vides et fermetures) →
-boîte d'édition : statut (🟢 `P-`, 🟡 `J-`, 🔴 `?`) + prénom — le prénom
-est facultatif pour « Joker recherché » (vide = affiché « ?? »). À
+boîte d'édition : statut (🟢 `P-`, 🟡 `J-`, 🔴 `?`) + prénom — la case
+prénom est masquée quand « Joker recherché » est coché (le créneau est
+alors affiché « ?? »). À
 l'enregistrement, la modification est **écrite réellement dans
 Framagenda** :
 
