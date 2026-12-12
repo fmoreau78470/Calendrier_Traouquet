@@ -417,14 +417,16 @@ function parseTitle(summ){
 function statusOf(ev){
   if (ev.closed) return 'closed';          // occurrence supprimée (EXDATE)
   const p = parseTitle(ev.summ);
-  if (p && p.name) return p.status;        // le préfixe l'emporte sur la couleur
+  if (p && (p.name || p.status==='red')) return p.status;  // le préfixe l'emporte sur la couleur
   const st = settings.colormap[ev.col] || settings.colormap['other'] || 'other';
   return st;
 }
 // Titre affiché : sans le préfixe (les titres mal formés sont écartés avant le rendu)
+// Joker recherché sans prénom : affiché « ?? »
 function displayName(ev){
   const p = parseTitle(ev.summ);
-  return p && p.name ? p.name : ev.summ;
+  if (p) return p.name || (p.status==='red' ? '??' : ev.summ);
+  return ev.summ;
 }
 
 /* ================= Rendu ================= */
@@ -440,11 +442,12 @@ function renderAll(){
   const evs = parseIcs(icsText);
   const weekEvs = eventsForWeek(evs, ws);
 
-  // titres mal formés (préfixe sans prénom, ex. « ? » seul) : signalés puis ignorés
+  // titres mal formés (préfixe P-/J- sans prénom) : signalés puis ignorés.
+  // « ? » seul est au contraire valide : joker recherché, affiché « ?? »
   const badTitles = new Set();
   for (let i=weekEvs.length-1;i>=0;i--){
     const p = parseTitle(weekEvs[i].summ);
-    if (p && !p.name){ badTitles.add(weekEvs[i].summ); weekEvs.splice(i,1); }
+    if (p && !p.name && p.status!=='red'){ badTitles.add(weekEvs[i].summ); weekEvs.splice(i,1); }
   }
 
   weekEvs.sort((a,b)=> a.date- b.date || a.startT.localeCompare(b.startT));
@@ -846,9 +849,10 @@ function openEditor(ev){
   document.getElementById('editStatus').innerHTML =
     [['green','🟢 Permanent.e (préfixe P-)'],
      ['yellow','🟡 Joker proposé.e (préfixe J-)'],
-     ['red','🔴 Joker recherché.e (préfixe ?)']]
+     ['red','🔴 Joker recherché.e (préfixe ?, prénom facultatif)']]
     .map(([v,l])=>'<label class="radioRow"><input type="radio" name="editSt" value="'+v+'"'+(cur===v?' checked':'')+'> '+l+'</label>').join('');
-  document.getElementById('editName').value = p && p.name ? p.name : (ev.summ || '');
+  document.getElementById('editName').value = p ? p.name : (ev.summ || '');
+  document.getElementById('editName').placeholder = 'Prénom (vide avec « Joker recherché » = ??)';
   document.getElementById('editInfo').textContent = caldavReady() ? '' :
     'Édition inactive : configure CalDAV dans ⚙️ Réglages (identifiant, mot de passe d\'application, agenda).';
   document.getElementById('editSave').disabled = false;
@@ -861,9 +865,10 @@ document.getElementById('editSave').onclick = async ()=>{
   const inf = document.getElementById('editInfo');
   const name = document.getElementById('editName').value.trim();
   const st = (document.querySelector('input[name="editSt"]:checked')||{}).value || 'green';
-  if (!name){ inf.textContent = 'Indique un prénom.'; return; }
+  // prénom facultatif pour un joker recherché (affiché « ?? » dans le tableau)
+  if (!name && st !== 'red'){ inf.textContent = 'Indique un prénom.'; return; }
   if (!caldavReady()){ inf.textContent = 'Configure CalDAV dans ⚙️ Réglages d\'abord (identifiant, mot de passe d\'application, agenda).'; return; }
-  const prefix = st === 'red' ? '? ' : st === 'green' ? 'P-' : 'J-';
+  const prefix = st === 'red' ? (name ? '? ' : '?') : st === 'green' ? 'P-' : 'J-';
   const btn = document.getElementById('editSave');
   btn.disabled = true;
   inf.textContent = '⏳ Écriture dans Framagenda…';
