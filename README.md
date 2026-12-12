@@ -94,11 +94,14 @@ toujours sur la couleur — utile avec un client qui n'affiche pas les couleurs
 | `P-`, `p -` + prénom | 🟢 Permanent.e | verte |
 | `J-`, `j -` + prénom | 🟡 Joker s'est proposé.e | jaune |
 | `?` + prénom | 🔴 Joker recherché.e | rouge |
+| `?` seul (sans prénom) | 🔴 Joker recherché.e | rouge — affiché **??** |
 
 Espaces et casse tolérés (` P -  Marie` ≡ `p-Marie`). Le tiret est
 obligatoire après `P`/`J` ; après `?`, le séparateur est l'espace (tiret
-aussi accepté). Un préfixe sans prénom (`?` seul) est signalé sous le
-tableau et l'évènement est ignoré.
+aussi accepté). Un préfixe `P-`/`J-` sans prénom est signalé sous le
+tableau et l'évènement est ignoré ; en revanche `?` seul est valide :
+joker recherché sans prénom, affiché « ?? » dans le tableau, l'image
+et le message WhatsApp.
 
 **Fermeture exceptionnelle** : supprimer une occurrence dans l'agenda
 (24/12, 31/12, jours fériés…) se traduit par un `EXDATE` dans l'ICS ;
@@ -109,7 +112,9 @@ comptent pas comme jokers recherchés dans le message WhatsApp.
 ## Édition des occurrences (CalDAV)
 
 Clic sur une cellule du tableau (hors créneaux vides et fermetures) →
-boîte d'édition : statut (🟢 `P-`, 🟡 `J-`, 🔴 `?`) + prénom. À
+boîte d'édition : statut (🟢 `P-`, 🟡 `J-`, 🔴 `?`) + prénom — la case
+prénom est masquée quand « Joker recherché » est coché (le créneau est
+alors affiché « ?? »). À
 l'enregistrement, la modification est **écrite réellement dans
 Framagenda** :
 
