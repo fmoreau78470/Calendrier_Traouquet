@@ -422,10 +422,10 @@ function statusOf(ev){
   return st;
 }
 // Titre affiché : sans le préfixe (les titres mal formés sont écartés avant le rendu)
-// Joker recherché sans prénom : affiché « ?? »
+// Joker recherché : affiché « ?? », y compris pour les anciens titres « ? prénom »
 function displayName(ev){
   const p = parseTitle(ev.summ);
-  if (p) return p.name || (p.status==='red' ? '??' : ev.summ);
+  if (p) return p.status==='red' ? '??' : (p.name || ev.summ);
   return ev.summ;
 }
 
@@ -891,12 +891,13 @@ document.getElementById('editSave').onclick = async ()=>{
   if (!name && st !== 'red'){ inf.textContent = 'Indique un prénom.'; return; }
   if (!caldavReady()){ inf.textContent = 'Configure CalDAV dans ⚙️ Réglages d\'abord (identifiant, mot de passe d\'application, agenda).'; return; }
   // joker recherché : toujours sans prénom (titre « ? » seul, affiché « ?? »)
-  const prefix = st === 'red' ? '?' : st === 'green' ? 'P-' : 'J-';
+  const prefix = st === 'green' ? 'P-' : 'J-';
+  const newSummary = st === 'red' ? '?' : prefix + name;
   const btn = document.getElementById('editSave');
   btn.disabled = true;
   inf.textContent = '⏳ Écriture dans Framagenda…';
   try{
-    const msg = await writeOccurrence(editEv, prefix + name);
+    const msg = await writeOccurrence(editEv, newSummary);
     document.getElementById('editDlg').close();
     info('✅ ' + msg + ' — rafraîchissement…');
     await fetchIcs();
